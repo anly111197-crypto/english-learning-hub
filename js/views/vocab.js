@@ -16,6 +16,7 @@ import { vocabCsv } from "../services/csv.js";
 import { loadVocabData, updateVocab, mergeVocab, markLearned, deleteVocab, findConflict } from "../services/vocab-ops.js";
 import { buildVocabDetail } from "./vocab-detail.js";
 import { notesFor } from "../services/notebook-ops.js";
+import { vocabTabs } from "../components/vocab-tabs.js";
 
 const NO_TOPIC = "__none";
 const phone = window.matchMedia("(max-width: 767px)");
@@ -401,6 +402,7 @@ export const vocabView = {
     state.refs.review = h("a", { class: "btn btn-outline", href: "#/warmup" }, "Ôn ngay (0 đến hạn)");
 
     container.replaceChildren(h("div", { class: "vocab" },
+      vocabTabs("words"),
       h("div", { class: "vocab-head" },
         h("div", {}, h("h1", { class: "page-title" }, "Vocabulary Bank"), state.refs.stats),
         h("div", { class: "vocab-actions" },

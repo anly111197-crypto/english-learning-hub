@@ -5,14 +5,16 @@ import { mergeVocab } from "./vocab-ops.js";
 import { mergeErrors } from "./error-ops.js";
 import { repointNoteLinks } from "./notebook-ops.js";
 import { remapExerciseErrorId } from "./exercise-remap.js";
+import { saveSentenceRow } from "./sentence-ops.js";
+import { liveSentences, sentencePromptItems, buildSentenceRows } from "./sentences.js";
 import {
   pickBatch, pendingCount, vocabPromptItems, errorPromptItems, knownSignatures,
   buildVocabRows, buildErrorRows, findVocabConflict, findErrorConflict, vocabFieldsToSave, errorFieldsToSave,
 } from "./enrich.js";
 
 export async function countPendingByKind() {
-  const [vocab, errors] = await Promise.all([list("vocab"), list("errors")]);
-  return { vocab: pendingCount(vocab), errors: pendingCount(errors) };
+  const [vocab, errors, notes] = await Promise.all([list("vocab"), list("errors"), list("notes")]);
+  return { vocab: pendingCount(vocab), errors: pendingCount(errors), sentences: pendingCount(liveSentences(notes)) };
 }
 
 // Everything the dialog needs: the batch (<= 20), what goes into the prompt, and all live cards for the duplicate hints.
@@ -22,12 +24,17 @@ export async function loadEnrichBatch(kind, selectedIds = null) {
     const batch = pickBatch(all, { selectedIds });
     return { kind, batch, all, pending: pendingCount(all), input: { items: vocabPromptItems(batch) } };
   }
+  if (kind === "sentence") {
+    const all = liveSentences(await list("notes"));
+    const batch = pickBatch(all, { selectedIds });
+    return { kind, batch, all, pending: pendingCount(all), input: { items: sentencePromptItems(batch) } };
+  }
   const all = await list("errors");
   const batch = pickBatch(all, { selectedIds });
   return { kind, batch, all, pending: pendingCount(all), input: { items: errorPromptItems(batch), signatures: knownSignatures(all) } };
 }
 
-export const rowsFor = (kind, batch, items) => (kind === "vocab" ? buildVocabRows(batch, items) : buildErrorRows(batch, items));
+export const rowsFor = (kind, batch, items) => (kind === "vocab" ? buildVocabRows(batch, items) : kind === "sentence" ? buildSentenceRows(batch, items) : buildErrorRows(batch, items));
 
 // Move what points at card `fromId` to card `toId` (used when a card changes identity through a deleted card's key).
 async function repoint(store, itemType, fromId, toId) {
@@ -97,7 +104,7 @@ export async function saveRows(kind, rows) {
   const out = { enriched: 0, merged: 0, gone: 0, failed: [] };
   for (const row of rows) {
     try {
-      const res = await (kind === "vocab" ? saveVocabRow(row) : saveErrorRow(row));
+      const res = await (kind === "vocab" ? saveVocabRow(row) : kind === "sentence" ? saveSentenceRow(row) : saveErrorRow(row));
       out[res.status] += 1;
     } catch (e) {
       out.failed.push({ id: row.id, message: e?.message || "Không lưu được." });

@@ -308,6 +308,63 @@ export function renderErrorQuestion(q, hooks) {
   };
 }
 
+// ---- Step 3: sentences ----
+// q: { frame, meaningVi, sentence, source, exampleEn, exampleTopic, topicHint }
+export function renderSentenceQuestion(q, hooks) {
+  let revealed = false;
+  let done = false;
+
+  const answerBox = h("textarea", { class: "input textarea wu-answer", id: "wu-sentence", rows: "3", autofocus: true, placeholder: `Viết một câu theo khung này, chủ đề ${q.topicHint}` });
+  const revealBtn = h("button", { type: "button", class: "btn btn-primary", onClick: () => reveal() }, "Xem câu gốc ", kbd("Enter"));
+  const reveal = () => {
+    if (revealed) return;
+    revealed = true;
+    answerBox.readOnly = true;
+    answerBox.blur();
+    revealBtn.hidden = true;
+    const mine = answerBox.value.trim();
+    node.append(h("div", { class: "wu-answer-reveal", dataset: { role: "sentence-reveal" } },
+      mine ? h("p", { class: "muted" }, h("strong", {}, "Câu bạn viết: "), mine) : null,
+      h("blockquote", { class: "wu-context" }, `“${q.sentence}”`, q.source?.book ? h("footer", { class: "muted" }, sourceLabel(q.source)) : null),
+      q.exampleEn ? h("p", {}, h("strong", {}, `Ví dụ của Claude${q.exampleTopic ? ` (${q.exampleTopic})` : ""}: `), q.exampleEn) : null,
+      h("div", { class: "wu-self" },
+        h("span", { class: "wu-self-label" }, "Tôi làm:"),
+        h("button", { type: "button", class: "btn btn-outline wu-wrong", onClick: () => grade(false) }, "Chưa ", kbd("1")),
+        h("button", { type: "button", class: "btn btn-primary", onClick: () => grade(true) }, "Dùng được ", kbd("2")))));
+  };
+  async function grade(usable) {
+    if (!revealed || done) return;
+    done = true;
+    for (const b of node.querySelectorAll(".wu-self button")) b.disabled = true;
+    await hooks.commit(usable);
+    hooks.next();
+  }
+  answerBox.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopPropagation(); reveal(); }
+  });
+
+  const node = card(
+    tag("Dạng bài: viết lại theo khung câu"),
+    h("div", { class: "wu-wrong-box" },
+      h("p", { class: "wu-tag-small" }, "Khung câu"),
+      h("p", { class: "wu-frame", dataset: { role: "sentence-frame" } }, q.frame),
+      q.meaningVi ? h("p", { class: "muted" }, q.meaningVi) : null),
+    h("label", { class: "field-label", for: "wu-sentence" }, `Viết lại một câu theo khung, chủ đề: ${q.topicHint}`),
+    answerBox, revealBtn);
+
+  return {
+    node,
+    focus: () => answerBox.focus(),
+    refreshNext: () => {},
+    onKey(e) {
+      if (!revealed) return false;
+      if (e.key === "1") { grade(false); return true; }
+      if (e.key === "2") { grade(true); return true; }
+      return false;
+    },
+  };
+}
+
 // ---- Messages and summary ----
 export function renderMessage({ title, text, buttonLabel, onContinue }) {
   const btn = h("button", { type: "button", class: "btn btn-primary", onClick: onContinue }, `${buttonLabel} `, kbd("Enter"));
@@ -341,6 +398,11 @@ export function renderSummary(data, hooks) {
       e.explanationVi ? h("p", { class: "muted" }, e.explanationVi) : null)))
     : h("p", { class: "muted" }, s.errorsTotal ? "Không có lỗi nào làm sai." : "Hôm nay không có lỗi nào được chấm.");
 
+  const sentenceList = (data.againSentences ?? []).length
+    ? h("ul", { class: "wu-list" }, data.againSentences.map((n) => h("li", { class: "wu-list-item wu-list-col" },
+      h("p", {}, h("strong", {}, n.frame)), h("p", { class: "muted" }, n.text))))
+    : h("p", { class: "muted" }, s.sentencesTotal ? "Câu nào cũng dùng được." : "Hôm nay không có câu hay nào được chấm.");
+
   const suggestions = data.suggestions.length
     ? h("section", { class: "wu-card" },
       h("h2", { class: "wu-title" }, "Đề xuất đánh dấu đã khắc phục"),
@@ -364,11 +426,13 @@ export function renderSummary(data, hooks) {
       h("h1", { class: "wu-title" }, "Xong buổi khởi động"),
       h("div", { class: "wu-stats" },
         stat(`${s.vocabCorrect}/${s.vocabTotal} từ`, "nhớ"),
-        stat(`${s.errorsCorrect}/${s.errorsTotal} lỗi`, "sửa đúng")),
-      s.vocabNear || s.vocabSkipped || s.errorsSkipped
-        ? h("p", { class: "muted" }, [s.vocabNear ? `Nhớ mơ hồ: ${s.vocabNear} từ. ` : "", s.vocabSkipped ? `Bỏ qua: ${s.vocabSkipped} từ. ` : "", s.errorsSkipped ? `Bỏ qua: ${s.errorsSkipped} lỗi.` : ""]) : null),
+        stat(`${s.errorsCorrect}/${s.errorsTotal} lỗi`, "sửa đúng"),
+        data.hasSentences ? stat(`${s.sentencesUsable}/${s.sentencesTotal} câu`, "dùng được") : null),
+      s.vocabNear || s.vocabSkipped || s.errorsSkipped || s.sentencesSkipped
+        ? h("p", { class: "muted" }, [s.vocabNear ? `Nhớ mơ hồ: ${s.vocabNear} từ. ` : "", s.vocabSkipped ? `Bỏ qua: ${s.vocabSkipped} từ. ` : "", s.errorsSkipped ? `Bỏ qua: ${s.errorsSkipped} lỗi. ` : "", s.sentencesSkipped ? `Bỏ qua: ${s.sentencesSkipped} câu.` : ""]) : null),
     card(h("h2", { class: "wu-title" }, "Từ cần ôn lại"), wordList),
     card(h("h2", { class: "wu-title" }, "Lỗi cần lưu ý"), errorList),
+    data.hasSentences ? card(h("h2", { class: "wu-title" }, "Câu hay cần luyện thêm"), sentenceList) : null,
     suggestions,
     data.next
       ? card(h("p", { class: "wu-tag-small" }, "Buổi luyện tiếp theo"), h("p", { class: "wu-title" }, `Cam ${data.next.book} · Test ${data.next.test}`))

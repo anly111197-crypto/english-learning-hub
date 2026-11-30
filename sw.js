@@ -1,6 +1,6 @@
 // Network-first for same-origin files: online -> fresh copy (and cache it); offline -> cache.
 // Bump CACHE_VERSION at every step so old caches are dropped.
-const CACHE_VERSION = "elh-v21";
+const CACHE_VERSION = "elh-v22";
 
 // js/vendor/pdfjs/wasm/ and js/vendor/pdfjs/standard_fonts/ (~2.2 MB: JPX / JBIG2 scans, colour profiles, standard fonts) are NOT in
 // APP_SHELL on purpose: the fetch handler below caches them the first time PDF.js asks for them.
@@ -23,6 +23,7 @@ const APP_SHELL = [
   "css/ai.css",
   "css/exercise.css",
   "css/schedule.css",
+  "css/sentences.css",
   "js/components/dashboard-schedule.js",
   "js/components/schedule-dialog.js",
   "js/services/schedule.js",
@@ -40,6 +41,7 @@ const APP_SHELL = [
   "js/views/practice-notebooks.js",
   "js/views/vocab.js",
   "js/views/vocab-detail.js",
+  "js/views/sentences.js",
   "js/views/errors.js",
   "js/views/warmup.js",
   "js/views/warmup-render.js",
@@ -58,6 +60,7 @@ const APP_SHELL = [
   "js/components/backup-ui.js",
   "js/components/sync-ui.js",
   "js/components/enrich-modal.js",
+  "js/components/vocab-tabs.js",
   "js/components/copy-paste.js",
   "js/components/recorder-ui.js",
   "js/components/exercise-start.js",
@@ -99,6 +102,8 @@ const APP_SHELL = [
   "js/services/capture.js",
   "js/services/capture-source.js",
   "js/services/vocab-ops.js",
+  "js/services/sentences.js",
+  "js/services/sentence-ops.js",
   "js/services/csv.js",
   "js/services/leitner.js",
   "js/services/taxonomy.js",

@@ -8,7 +8,7 @@
    ```
    python -m http.server 8765
    ```
-2. Ở terminal khác, cũng tại thư mục gốc repo:
+2. Ở terminal khác, cũng tại thư mục gốc repo (nếu server phục vụ một thư mục cha thì đặt `E2E_BASE`, ví dụ `E2E_BASE=http://127.0.0.1:8765/03.%20Documents-hub/repo-starter/`):
    ```
    node tests/e2e/run.mjs <kịch-bản> [thư-mục-xuất]
    ```
@@ -30,6 +30,7 @@ Test đơn vị chạy riêng: `node --test tests/*.test.js`.
 | `capture` | Ghi nhanh (phím N, Alt+1/2, Enter/Tab): từ, lỗi, trùng, nguồn mặc định, Vocabulary Bank. |
 | `recent` | Nguồn mặc định của ghi nhanh: lần lưu cuối còn hạn (≤3 giờ) hay hết hạn. |
 | `capture-m` | Ghi nhanh trên điện thoại 390px (sheet, nút nổi). |
+| `sentences`, `sentences-m` | Câu hay (1280px và 390px): ghi 3 câu bằng bàn phím thật (Alt+3, Shift+Enter xuống dòng, Dùng cho tự theo nguồn), câu trùng chỉ báo, trang `#/vocab/sentences` (lọc, tìm, ★, sửa, xoá mềm), hoàn thiện bằng JSON mẫu tự dựng (JSON sai không lưu gì, chức năng chỉ điền ô trống), thêm cụm từ vào Vocabulary Bank, sao lưu → xoá → khôi phục còn nguyên, khởi động có và không có bước 3, thẻ Dashboard. |
 | `grammar` | Grammar Notebook và tab Notebook: danh sách, thẻ lỗi, sửa/khắc phục, dán văn bản, ghi chú liên kết. |
 | `grammar-m` | Grammar Notebook trên 390px (ảnh chụp, chip cuộn ngang). |
 | `warmup` | Khởi động 15 phút: 4 kiểu bài, chấm Leitner, hộp 5, lỗi, tóm tắt cuối buổi. |

@@ -58,3 +58,28 @@ export const WRITING_TASK_TYPES = {
   1: ["Line graph", "Bar chart", "Pie chart", "Table", "Process", "Map", "Mixed charts"],
   2: ["Opinion (agree / disagree)", "Discussion (both views)", "Advantages and disadvantages", "Problem and solution", "Two-part question"],
 };
+
+// "Câu hay" (sentence bank): what the sentence is for and what job it does. `value` is what is stored in the note.
+export const SENTENCE_USAGE = [
+  { value: "task1", label: "Task 1" },
+  { value: "task2", label: "Task 2" },
+  { value: "speaking", label: "Speaking" },
+  { value: "general", label: "Chung" },
+];
+
+export const SENTENCE_FUNCTIONS = [
+  { value: "opening", label: "Mở bài" },
+  { value: "opinion", label: "Nêu quan điểm" },
+  { value: "example", label: "Đưa ví dụ" },
+  { value: "concession", label: "Nhượng bộ / Đối lập" },
+  { value: "cause-effect", label: "Nguyên nhân – Kết quả" },
+  { value: "conclusion", label: "Kết luận" },
+  { value: "trend", label: "Mô tả xu hướng" },
+  { value: "comparison", label: "So sánh số liệu" },
+  { value: "other", label: "Khác" },
+];
+
+export const SENTENCE_USAGE_VALUES = SENTENCE_USAGE.map((u) => u.value);
+export const SENTENCE_FUNCTION_VALUES = SENTENCE_FUNCTIONS.map((f) => f.value);
+export const sentenceUsageLabel = (v) => SENTENCE_USAGE.find((u) => u.value === v)?.label ?? "Chung";
+export const sentenceFunctionLabel = (v) => SENTENCE_FUNCTIONS.find((f) => f.value === v)?.label ?? "";

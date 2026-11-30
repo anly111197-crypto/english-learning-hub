@@ -86,6 +86,7 @@ design/stitch/              # export Stitch: ảnh + HTML tham chiếu, KHÔNG i
 | `#/warmup` | Khởi động 15' (toàn màn, ẩn sidebar) | | | |
 | `#/ai/writing`, `#/ai/speaking` | Writing & Speaking AI | 2 cột | 1–2 cột | 1 cột |
 | `#/vocab` | Vocabulary Bank | bảng + panel | bảng + panel overlay | thẻ + bottom sheet |
+| `#/vocab/sentences` | Vocabulary Bank · Câu hay (tab thứ hai cạnh Từ vựng; `?id=` mở panel của một câu, `?fav=1`, `?pending=1`) | danh sách thẻ + panel | panel overlay | thẻ + bottom sheet |
 | `#/errors` | Grammar Notebook | danh sách + cột bài tập | | |
 
 Tab đáy iPhone: Dashboard · Cambridge · AI · Từ vựng · Lỗi. Vùng bấm tối thiểu 44px.
@@ -115,13 +116,14 @@ Tab đáy iPhone: Dashboard · Cambridge · AI · Từ vựng · Lỗi. Vùng b�
 - **Bắt buộc sửa:** không có "Đồng bộ nguồn", không có nhãn "NotebookLM Sync". Ghi "NotebookLM / Gemini Notebook".
 
 ### 5.4 Ghi nhanh (FAB, phím tắt `N`)
-- Hai tab **Từ mới / Lỗi sai**. Từ mới: từ/collocation (bắt buộc) + câu ngữ cảnh. Lỗi sai: câu sai (bắt buộc) + câu đúng nếu biết.
+- Ba tab **Từ mới / Lỗi sai / Câu hay** (Alt+1/2/3). Từ mới: từ/collocation (bắt buộc) + câu ngữ cảnh. Lỗi sai: câu sai (bắt buộc) + câu đúng nếu biết.
+- **Câu hay** (câu mẫu hay gặp khi làm Writing/Speaking/Reading): câu (bắt buộc, nhiều dòng; Enter lưu, Shift+Enter xuống dòng) · Dùng cho (Task 1 / Task 2 / Speaking / Chung; tự gợi ý theo nguồn: Speaking → Speaking, Writing Task 1/2 → Task 1/2, còn lại nhớ lần trước) · Chức năng (không bắt buộc: Mở bài, Nêu quan điểm, Đưa ví dụ, Nhượng bộ/Đối lập, Nguyên nhân–Kết quả, Kết luận, Mô tả xu hướng, So sánh số liệu, Khác) · Chủ đề gõ tự do, gợi ý từ chủ đề đã dùng (câu và từ) · Ghi chú của tôi. Nguồn dùng chung khối Cam/Test/Kỹ năng/Phần. Câu trùng (bỏ hoa/thường và khoảng trắng) không tạo mới, chỉ báo "đã có" kèm nút Xem câu.
 - Nguồn tự điền {book, test, skill, part} theo test đang mở; sửa được bằng 4 select.
 - Lưu bằng Enter, đóng ngay, toast "Đã lưu · N mục chờ Claude hoàn thiện" + nút "Hoàn thiện với Claude".
 - **Bắt buộc sửa:** ô ngữ cảnh tự giãn chiều cao; FAB **ẩn khi bất kỳ sheet/modal nào đang mở**.
 
 ### 5.5 Khởi động 15'
-Header cố định: Thoát · stepper **1. Từ vựng (10') / 2. Ngữ pháp (5')** (tô đúng bước hiện tại) · đồng hồ đếm ngược · tiến độ (`7/18` ở bước 1, `2/5` ở bước 2) · Bỏ qua.
+Header cố định: Thoát · stepper **1. Từ vựng (10') / 2. Ngữ pháp (5')** (+ **3. Câu hay (3')** khi có câu đến lượt ôn) (tô đúng bước hiện tại) · đồng hồ đếm ngược · tiến độ (`7/18` ở bước 1, `2/5` ở bước 2, `1/2` ở bước 3) · Bỏ qua.
 
 Bước 1 — 4 dạng bài theo hộp Leitner (mục 6.3):
 | Hộp | Dạng | Tương tác |
@@ -133,7 +135,9 @@ Bước 1 — 4 dạng bài theo hộp Leitner (mục 6.3):
 
 Bước 2 — 5 lỗi: hiện câu sai (gạch đỏ phần sai) + nhãn loại lỗi ×số lần; ô "Viết lại câu đúng"; nút Xem đáp án → câu đúng + giải thích tiếng Việt; tự chấm **Sai / Đúng**.
 
-Tổng kết: số từ nhớ (x/y), số lỗi sửa đúng (x/5), danh sách từ trả lời sai, lỗi cần lưu ý; nút **Vào luyện Cam X · Test Y** + Về Dashboard.
+Bước 3 — Câu hay (tối đa 2 câu, 3 phút; chỉ có khi có câu đến lượt, nếu không thì bỏ bước này và buổi khởi động vẫn 15'): hiện **khung câu** (ví dụ "While X, it is undeniable that Y.") + nghĩa tiếng Việt + gợi ý "Viết lại một câu theo khung, chủ đề: …" (chủ đề khác chủ đề của câu); người học tự viết (không lưu), Enter → hiện câu gốc của mình kèm nguồn Cam/Test và ví dụ của Claude; tự chấm **Chưa / Dùng được** (phím 1/2). Chọn câu: chỉ câu đã hoàn thiện (có khung), chưa ôn hôm nay; thứ tự ★ yêu thích → câu vừa chấm "Chưa" → lâu chưa ôn nhất (chưa từng ôn là cũ nhất) → cũ nhất. Bước 3 có nút Bỏ qua (bỏ câu hiện tại).
+
+Tổng kết: số từ nhớ (x/y), số lỗi sửa đúng (x/5), danh sách từ trả lời sai, lỗi cần lưu ý; nút **Vào luyện Cam X · Test Y** + Về Dashboard. Khi có bước 3: thêm "x/y câu dùng được" và danh sách "Câu hay cần luyện thêm" (khung + câu gốc); không có bước 3 thì không hiện gì về câu hay. Thẻ Dashboard "Đến hạn ôn" thêm "· K câu hay" khi K > 0 (K ≤ 2). Lịch học vẫn ghi "Khởi động 15'".
 
 **Bắt buộc sửa:** khi trả lời sai hiện "Sai · từ này quay lại hộp 1", không hiện "Chính xác!"; bỏ XP, "Focus score", "Cadence activated", "Cambridge Corpus", "Audio & Context Verified", số liệu không có trong dữ liệu; câu ví dụ luôn là **câu người học đã ghi** + nguồn Cam/Test; màn tổng kết chỉ một header.
 
@@ -159,6 +163,7 @@ Tổng kết: số từ nhớ (x/y), số lỗi sửa đúng (x/5), danh sách t
 - Bảng: checkbox, từ (+ nút nghe bằng Web Speech `speechSynthesis`), nghĩa, nguồn, hộp, lần ôn tới. Không có cột phiên âm.
 - Panel chi tiết: từ, IPA, loại từ, chủ đề, nghĩa VI + định nghĩa EN, collocations (đánh dấu số lần gặp), từ đồng nghĩa, **ngữ cảnh đã ghi** (kèm nguồn), "Xuất hiện trong" (test, bài viết, khởi động), hộp Leitner + lần ôn gần nhất.
 - Thanh hàng loạt: Hoàn thiện N từ với Claude · Xuất Anki/CSV · Đánh dấu đã thuộc (→ hộp 5).
+- **Tab Câu hay** (`#/vocab/sentences`, thanh `Từ vựng | Câu hay` ở đầu cả hai trang): thanh tìm kiếm (bỏ dấu), lọc Dùng cho / Chức năng / Chủ đề, chip ★ Yêu thích và Chờ hoàn thiện, nút + Thêm câu và Hoàn thiện với Claude (N). Danh sách thẻ dọc (câu tối đa 3 dòng, ★, chip Dùng cho / Chức năng / Chủ đề / nguồn); bấm câu mở panel: sửa mọi trường trừ nguồn, xoá mềm có xác nhận; phần Claude: nghĩa, khung (ô X, Y, Z tô nổi), 1–2 cụm từ có nút **Thêm vào Vocabulary Bank** (tạo thẻ chờ hoàn thiện với câu làm ngữ cảnh), câu ví dụ mới và chủ đề của nó.
 - **Bắt buộc sửa:** nhãn "Claude"; bỏ "C1–C2 Academic Lexicon"; không có câu ví dụ gắn nguồn bịa ("Model Essay"); placeholder tiếng Việt.
 
 ### 5.8 Grammar Notebook
@@ -272,7 +277,7 @@ Mọi bản ghi: `id` (UUID), `createdAt`, `updatedAt`, `deleted` (tombstone cho
 | `sessions` | date, warmup {vocabTotal, vocabCorrect, errorsTotal, errorsCorrect, wrongVocabIds[]}, attemptIds[] | idx date |
 | `exercises` | errorIds[], items[] {id, errorId, kind (fill/correct/choose/rewrite), question, options? (choose), answer, acceptedAnswers[], explanationVi, userAnswer, correct (true/false/null), selfGraded}, score (số câu đúng), doneAt (null cho tới khi làm xong), aiMode | idx errorIds (multiEntry) |
 | `notebooks` | group (6 nhóm), name, notebookUrl, sourceCount, purpose | **unique** group |
-| `notes` | text, example, citation, origin (notebooklm/manual), links[] {type, id} | idx links (multiEntry) |
+| `notes` | text, example, citation, origin (notebooklm/manual), links[] {type, id} | idx links (multiEntry) |<br>**Câu hay** (cùng store, `kind: "sentence"`, `links: []`): text (câu), usage (task1/task2/speaking/general), func (9 chức năng hoặc ""), topic, myNote, source {book,test,skill,part}\|null, favorite, enriched, meaningVi, frame, phrases[] {phrase, meaningVi, added?, vocabId?}, exampleEn, exampleTopic, lastReviewedAt, lastResult (usable/again), reviewCount. Không index thêm: lọc trong bộ nhớ.
 | `settings` | key (tên cài đặt, ví dụ `"schedule"`), rồi các trường của cài đặt đó. Lịch học: examDate ("YYYY-MM-DD" hoặc ""), days[] (thứ ISO 1=T2…7=CN), minutes (30–600), mode (`skill`/`test`), order (`new`/`old`) | key |
 
 So với bản thiết kế: bỏ `materials` (Learning Materials đã gộp vào Cambridge Practice, nguồn đã có trong `source`); thêm `attempts`, `tests`, `sessions`; `vocab.examples` đổi thành `contexts[]` có nguồn.
@@ -304,7 +309,7 @@ File `elh-data.json` (Drive appDataFolder) và `elh-backup-YYYY-MM-DD.json` cùn
 - File không bao giờ chứa API key hay access code, và không bao giờ chứa ghi âm (store `recordings` nằm ngoài dữ liệu đồng bộ, mục 7.1).
 
 ### 7.3 Hợp đồng JSON với Claude
-Tác vụ: `writing_task1`, `writing_task2`, `speaking`, `vocab_enrich`, `error_enrich`, `exercise_generate`, `exercise_grade`. Schema đặt trong `js/ai/schema.js` và dùng chung cho chế độ copy/paste lẫn API.
+Tác vụ: `writing_task1`, `writing_task2`, `speaking`, `vocab_enrich`, `error_enrich`, `sentence_enrich`, `exercise_generate`, `exercise_grade`. Schema đặt trong `js/ai/schema.js` và dùng chung cho chế độ copy/paste lẫn API.
 
 Ví dụ `writing_task2`:
 ```json
@@ -340,6 +345,14 @@ Tác vụ enrich (Bước 8a), cùng khung `{ "schemaVersion": 1, "task": ..., "
   "explanationVi": "...", "correctExample": "..." }
 ```
 `pos` thuộc noun, verb, adjective, adverb, phrase, other. `type` thuộc 10 nhóm (mục 6.7, dạng slug); `signature` bắt đầu bằng `type:`. Kiểm tra ở `js/ai/schema.js`, prompt ở `js/ai/prompts.js`, cửa duy nhất cho view là `js/ai/index.js`.
+
+Tác vụ `sentence_enrich` (Câu hay), cùng khung `items`: gửi `{ id, sentence, usage, function?, topic? }` (không gửi nguồn hay tiến độ ôn); trả về
+```json
+{ "id": "...", "meaningVi": "...", "frame": "While X, it is undeniable that Y.",
+  "phrases": [{ "phrase": "it is undeniable that", "meaningVi": "..." }], "example": "...", "exampleTopic": "work",
+  "function": "concession" }
+```
+`meaningVi`, `frame`, `example` bắt buộc; `phrases` 0–2 mục (thừa thì giữ 2 đầu); `function` chỉ là gợi ý cho câu chưa có chức năng (giá trị lạ thì bỏ, không báo lỗi), người học duyệt trước khi lưu. Câu ví dụ do Claude tự viết, chủ đề khác câu gốc, hiện kèm nhãn "của Claude" (không dùng làm câu ngữ cảnh của từ).
 
 Quy tắc cho prompt:
 - `corrected` và `minimalCorrectedText` là **sửa tối thiểu**: chỉ sửa lỗi, giữ nguyên ý và từ của người học. Nâng cấp diễn đạt chỉ đặt trong `band7Text`.
@@ -389,6 +402,7 @@ Quy tắc chung: số, nút, tag dùng `white-space: nowrap`; tiêu đề thẻ 
 | 8b | AI copy/paste (2a): Writing & Speaking (mục 5.6): `writing_task1`, `writing_task2`, `speaking`; band tổng app tự tính lại từ 4 tiêu chí; khay lỗi / từ lưu và chống trùng như 8a | Viết một bài Task 2, sao chép prompt sang claude.ai, dán JSON về, xem 3 tab, lưu lỗi và từ → thấy trong Grammar Notebook, Vocabulary Bank và ô W trên ma trận; JSON sai thì báo và không lưu gì |
 | 8c | AI copy/paste (2a): tạo bài tập từ lỗi (`exercise_generate`; `exercise_grade` tuỳ chọn, chưa làm) | Chọn 2 lỗi thật → sao chép prompt sang claude.ai → dán JSON → làm hết bài (có đúng, sai, tự chấm) → thấy kết quả và trạng thái lỗi cập nhật (số lần luyện, đề xuất khắc phục, ưu tiên khởi động) |
 | 8d | Lịch học trên Dashboard (mục 5.1; store `settings`, DB 4, schema 3) | Đặt ngày thi + T2–T6 → thấy việc hôm nay, dải 7 ngày, cảnh báo nếu thiếu buổi; làm xong một bài thì hôm nay có ✓; đổi lịch trên máy này thì máy kia nhận qua Drive |
+| 8g | Câu hay (mục 5.4, 5.5, 5.7, 7.3): tab ghi nhanh thứ 3, tab `#/vocab/sentences` trong Vocabulary Bank, `sentence_enrich`, bước 3 của khởi động; dùng store `notes` (`kind: "sentence"`), không đổi schema 3 / DB 4 | Ghi 3 câu bằng bàn phím (1 trùng thì chỉ báo), hoàn thiện bằng JSON mẫu, lọc và ★, thêm cụm từ vào kho; khởi động có bước 3 khi có câu hoàn thiện, không có thì vẫn 15'; sao lưu → khôi phục còn nguyên; 1280px và 390px |
 | 9 | AI qua proxy (2b) | Không có key trong mã nguồn; chấm Task 2 < 60s |
 
 Mỗi bước: chạy thử trên Chrome desktop + Safari iOS, rồi mới sang bước sau.

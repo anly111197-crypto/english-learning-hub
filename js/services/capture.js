@@ -20,8 +20,9 @@ export function cleanSource(source) {
 
 // How many saved items still wait for Claude (enriched: false), counted from the database.
 export async function countPending() {
-  const [vocab, errors] = await Promise.all([list("vocab"), list("errors")]);
-  return vocab.filter((v) => !v.enriched).length + errors.filter((e) => !e.enriched).length;
+  const [vocab, errors, notes] = await Promise.all([list("vocab"), list("errors"), list("notes")]);
+  const sentences = notes.filter((n) => n.kind === "sentence" && !n.enriched).length;
+  return vocab.filter((v) => !v.enriched).length + errors.filter((e) => !e.enriched).length + sentences;
 }
 
 // targetId: undefined = decide automatically; a card id = add to that card; null = make a new card.

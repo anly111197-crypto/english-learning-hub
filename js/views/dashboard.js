@@ -31,7 +31,7 @@ function hero(d) {
   }
 
   return h("section", { class: "hero", "aria-label": "Buổi luyện tiếp theo" },
-    h("p", { class: "hero-chip nowrap" }, `Đến hạn ôn: ${d.due.words} từ · ${d.due.errors} lỗi`),
+    h("p", { class: "hero-chip nowrap", dataset: { role: "due-chip" } }, `Đến hạn ôn: ${d.due.words} từ · ${d.due.errors} lỗi${d.due.sentences ? ` · ${d.due.sentences} câu hay` : ""}`),
     next
       ? h("h2", { class: "hero-title" }, "Buổi luyện tiếp theo: ", h("span", { class: "nowrap" }, testText))
       : h("h2", { class: "hero-title" }, "Bạn đã làm xong mọi test Cam 10–19"),
@@ -77,11 +77,12 @@ function statCards(d) {
 
 // ---- "Hoàn thiện với Claude": only when something waits for it (spec 6.6) ----
 function enrichCard(pending) {
-  if (pending.vocab + pending.errors === 0) return null;
+  const total = pending.vocab + pending.errors + (pending.sentences ?? 0);
+  if (total === 0) return null;
   const btn = (kind, label, n) => (n ? h("button", { type: "button", class: "btn btn-outline", dataset: { role: `enrich-${kind}` }, onClick: () => openEnrich(kind) }, `${label} (${n})`) : null);
   return h("section", { class: "enrich-card", "aria-label": "Hoàn thiện với Claude", dataset: { role: "enrich-card" } },
-    h("p", { class: "enrich-card-text" }, `${pending.vocab + pending.errors} mục đang chờ Claude hoàn thiện (nghĩa, IPA, collocation, nhóm lỗi).`),
-    h("div", { class: "enrich-card-actions" }, btn("vocab", "Từ vựng", pending.vocab), btn("error", "Lỗi sai", pending.errors)));
+    h("p", { class: "enrich-card-text" }, `${total} mục đang chờ Claude hoàn thiện (nghĩa, IPA, collocation, nhóm lỗi, khung câu).`),
+    h("div", { class: "enrich-card-actions" }, btn("vocab", "Từ vựng", pending.vocab), btn("error", "Lỗi sai", pending.errors), btn("sentence", "Câu hay", pending.sentences ?? 0)));
 }
 
 // ---- Recent activity, or the three first steps when there is nothing yet ----
@@ -128,7 +129,7 @@ export function dashboardView(container) {
   const load = () => Promise.all([loadDashboardData(), loadScheduleRecord().catch(() => null)]).then(([data, scheduleRecord]) => {
     if (!container.contains(body)) return; // the user already moved to another page
     const d = computeDashboard({ ...data, today: isoDate() });
-    countPendingByKind().catch(() => ({ vocab: 0, errors: 0 })).then((pending) => {
+    countPendingByKind().catch(() => ({ vocab: 0, errors: 0, sentences: 0 })).then((pending) => {
       if (!container.contains(body)) return;
       const schedule = scheduleSection({ record: scheduleRecord, attempts: data.attempts, today: isoDate(), onChange: load });
       body.replaceChildren(...[hero(d), schedule, statCards(d), enrichCard(pending), activitySection(d)].filter(Boolean));

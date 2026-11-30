@@ -7,9 +7,10 @@ import { createCopyPaste } from "./copy-paste.js";
 import { showToast } from "./toast.js";
 import { startTask } from "../ai/index.js";
 import { AiFormatError, POS_VALUES } from "../ai/schema.js";
-import { ERROR_TYPES } from "../services/taxonomy.js";
+import { ERROR_TYPES, SENTENCE_FUNCTIONS, sentenceFunctionLabel } from "../services/taxonomy.js";
 import { loadEnrichBatch, rowsFor, saveRows } from "../services/enrich-ops.js";
 import { findVocabConflict, findErrorConflict, validateVocabValues, validateErrorValues } from "../services/enrich.js";
+import { validateSentenceValues } from "../services/sentences.js";
 import { splitList } from "../services/vocab-ops.js";
 
 let opening = false;
@@ -20,7 +21,11 @@ const joinList = (arr) => (arr ?? []).join(", ");
 // replaceChildren turns a null into the text "null": drop empty slots first.
 const fill = (el, ...nodes) => el.replaceChildren(...nodes.filter(Boolean));
 
-// kind: "vocab" | "error". selectedIds: only those items (max 20); without it, the oldest items that still wait.
+const TASK_OF = { vocab: "vocab_enrich", error: "error_enrich", sentence: "sentence_enrich" };
+const NOUN_OF = { vocab: "từ", error: "lỗi", sentence: "câu" };
+const CHECK_OF = { vocab: validateVocabValues, error: validateErrorValues, sentence: validateSentenceValues };
+
+// kind: "vocab" | "error" | "sentence". selectedIds: only those items (max 20); without it, the oldest items that still wait.
 export async function openEnrich(kind, { selectedIds = null } = {}) {
   if (opening) return;
   opening = true;
@@ -31,7 +36,7 @@ export async function openEnrich(kind, { selectedIds = null } = {}) {
       opening = false;
       return;
     }
-    const session = startTask(kind === "vocab" ? "vocab_enrich" : "error_enrich", data.input);
+    const session = startTask(TASK_OF[kind], data.input);
     buildDialog(kind, data, session);
   } catch (err) {
     opening = false;
@@ -40,7 +45,7 @@ export async function openEnrich(kind, { selectedIds = null } = {}) {
 }
 
 function buildDialog(kind, data, session) {
-  const noun = kind === "vocab" ? "từ" : "lỗi";
+  const noun = NOUN_OF[kind];
   const body = h("div", { class: "enrich", dataset: { kind } });
   const footer = h("div", { class: "modal-actions" });
   const modal = openModal({
@@ -95,7 +100,7 @@ function buildDialog(kind, data, session) {
     saveBtn.addEventListener("click", async () => {
       if (saving) return;
       const chosen = states.filter((s) => s.checked);
-      const check = kind === "vocab" ? validateVocabValues : validateErrorValues;
+      const check = CHECK_OF[kind];
       let firstBad = null;
       for (const st of chosen) {
         const msg = check(st.values);
@@ -166,8 +171,30 @@ function buildDialog(kind, data, session) {
     const check = h("input", { type: "checkbox", checked: true, dataset: { f: "check" }, "aria-label": `Lưu mục ${row.label}` });
     check.addEventListener("change", () => { st.checked = check.checked; st.node.dataset.checked = String(check.checked); counter(); });
 
+    // Sentence: two slots for phrases, each a pair of inputs.
+    const phraseInput = (i, key, label) => {
+      const el = h("input", { class: "input", type: "text", dataset: { f: `phrase${i}-${key}` }, "aria-label": label, autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
+      el.value = values.phrases[i][key] ?? "";
+      el.addEventListener("input", () => { values.phrases[i][key] = el.value; });
+      return el;
+    };
+
     let fields;
-    if (isVocab) {
+    if (kind === "sentence") {
+      const sentenceFunc = row.have.func
+        ? h("p", { class: "form-hint enrich-have" }, `Chức năng đang có: ${sentenceFunctionLabel(row.have.func)} (giữ nguyên)`)
+        : field("Chức năng (Claude gợi ý, ô này đang trống)", select("func", "Chức năng", [["", "Để trống"], ...SENTENCE_FUNCTIONS.map((f) => [f.value, f.label])]));
+      fields = [
+        h("blockquote", { class: "enrich-sentence" }, row.record.text),
+        field("Nghĩa", text("meaningVi", "Nghĩa tiếng Việt", { area: true }), have(row.have.meaningVi && row.have.meaningVi !== values.meaningVi ? row.have.meaningVi : "")),
+        field("Khung câu dùng lại được", text("frame", "Khung câu"), have(row.have.frame && row.have.frame !== values.frame ? row.have.frame : "")),
+        field("Cụm từ đáng học (tối đa 2; để trống ô không dùng)", h("div", { class: "enrich-phrases" },
+          [0, 1].map((i) => h("div", { class: "enrich-grid" }, phraseInput(i, "phrase", `Cụm từ ${i + 1}`), phraseInput(i, "meaningVi", `Nghĩa cụm từ ${i + 1}`))))),
+        field("Câu ví dụ mới của Claude", text("example", "Câu ví dụ", { area: true })),
+        field("Chủ đề của câu ví dụ", text("exampleTopic", "Chủ đề của câu ví dụ")),
+        sentenceFunc,
+      ];
+    } else if (isVocab) {
       const h0 = row.have;
       fields = [
         row.noteVi ? h("p", { class: "enrich-note", role: "note", dataset: { role: "enrich-note" } },
@@ -197,7 +224,10 @@ function buildDialog(kind, data, session) {
 
     // Will this card become a new one or fold into an existing one? Recomputed while the learner edits.
     function refreshPlan() {
-      if (isVocab) {
+      if (kind === "sentence") {
+        plan.dataset.plan = "update";
+        plan.textContent = "Câu này được hoàn thiện; nội dung bạn đã ghi (câu, chủ đề, ghi chú) được giữ nguyên.";
+      } else if (isVocab) {
         const other = findVocabConflict(data.all, row.id, values.lemma, values.pos);
         plan.dataset.plan = other ? "merge" : "update";
         plan.textContent = other

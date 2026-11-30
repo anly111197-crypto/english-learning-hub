@@ -1,11 +1,12 @@
 // Shared contract with Claude (spec 7.3): task names, limits and the checks on what comes back.
 // Pure (no DOM, no IndexedDB, no network). The same checks serve copy/paste mode now and the API mode in step 9.
-import { ERROR_TYPES } from "../services/taxonomy.js";
+import { ERROR_TYPES, SENTENCE_FUNCTION_VALUES } from "../services/taxonomy.js";
 
 export const AI_SCHEMA_VERSION = 1;
-export const TASKS = ["writing_task1", "writing_task2", "speaking", "vocab_enrich", "error_enrich", "exercise_generate", "exercise_grade"];
+export const TASKS = ["writing_task1", "writing_task2", "speaking", "vocab_enrich", "error_enrich", "exercise_generate", "exercise_grade", "sentence_enrich"];
 export const MAX_ENRICH_BATCH = 20;
 export const POS_VALUES = ["noun", "verb", "adjective", "adverb", "phrase", "other"];
+export const MAX_SENTENCE_PHRASES = 2;
 export const ERROR_TYPE_SLUGS = ERROR_TYPES.map((t) => t.slug);
 
 export class AiFormatError extends Error {
@@ -86,7 +87,39 @@ function checkErrorItem(raw) {
   return { item: { id: text(raw.id), type, signature, corrected, explanationVi, correctExample: text(raw.correctExample) } };
 }
 
-const CHECKERS = { vocab_enrich: checkVocabItem, error_enrich: checkErrorItem };
+function checkSentenceItem(raw) {
+  const problems = [];
+  const meaningVi = text(raw.meaningVi);
+  if (!meaningVi) problems.push("thiếu meaningVi");
+  const frame = text(raw.frame);
+  if (!frame) problems.push("thiếu frame");
+  const example = text(raw.example);
+  if (!example) problems.push("thiếu example");
+  if (raw.exampleTopic !== undefined && raw.exampleTopic !== null && typeof raw.exampleTopic !== "string") problems.push("exampleTopic phải là chuỗi");
+  const phrases = [];
+  if (raw.phrases !== undefined && raw.phrases !== null) {
+    if (!Array.isArray(raw.phrases)) problems.push("phrases phải là một danh sách");
+    else {
+      raw.phrases.forEach((p, i) => {
+        const phrase = text(p?.phrase);
+        const meaning = text(p?.meaningVi);
+        if (!phrase || !meaning) problems.push(`phrases[${i}] cần có phrase và meaningVi`);
+        else if (phrases.length < MAX_SENTENCE_PHRASES) phrases.push({ phrase, meaningVi: meaning });
+      });
+    }
+  }
+  // "function" is only a suggestion for a sentence the learner left without one: a value we do not know is dropped.
+  const func = text(raw.function).toLowerCase();
+  if (problems.length) return { problems };
+  return {
+    item: {
+      id: text(raw.id), meaningVi, frame, phrases, example, exampleTopic: text(raw.exampleTopic),
+      func: SENTENCE_FUNCTION_VALUES.includes(func) ? func : "",
+    },
+  };
+}
+
+const CHECKERS = { vocab_enrich: checkVocabItem, error_enrich: checkErrorItem, sentence_enrich: checkSentenceItem };
 
 // Parse and check the answer to an enrich task. `sentIds` are the ids that were put in the prompt.
 // Returns { items, missingIds }. Throws AiFormatError (Vietnamese message) and the caller saves nothing.

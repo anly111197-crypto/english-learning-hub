@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const CHROME = process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe";
-const BASE = "http://localhost:8765/";
+const BASE = process.env.E2E_BASE ?? "http://localhost:8765/"; // the static server must serve the repo root; E2E_BASE points at it when it serves a parent folder
 const SC = process.argv[3] ?? tmpdir();
 const scenario = process.argv[2];
 const port = 9333 + Math.floor(Math.random() * 500);
@@ -2341,7 +2341,7 @@ try {
     ok("word panel shows Claude's example and word family, labelled as Claude's", await waitFor(`document.querySelector('[data-role=claude-extra]')`, 4000) && (await text("[data-role=claude-extra]")).includes("Ví dụ của Claude: Cities must mitigate") && (await text("[data-role=claude-extra]")).includes("mitigation (n)"));
     await ev(`document.querySelectorAll('dialog[open], .sheet[open]').forEach((d) => d.close())`);
     const kinds = await ev(`(async () => {
-      const m = await import('/js/services/leitner.js');
+      const m = await import('./js/services/leitner.js');
       const all = await new Promise(res => { const r = indexedDB.open('elh'); r.onsuccess = () => { const q = r.result.transaction('vocab').objectStore('vocab').getAll(); q.onsuccess = () => res(q.result.filter(x => !x.deleted)); }; });
       const card = (l) => all.find(v => v.lemma === l);
       const at = (l, box) => m.chooseKind({ ...card(l), box }, all);
@@ -2718,9 +2718,9 @@ try {
 
     // never in the backup or in the Drive file
     const leak = await ev(`(async () => {
-      const { buildBackup } = await import('/js/services/backup.js');
-      const { exportRaw } = await import('/js/services/repo.js');
-      const { buildPayload } = await import('/js/services/sync-drive.js');
+      const { buildBackup } = await import('./js/services/backup.js');
+      const { exportRaw } = await import('./js/services/repo.js');
+      const { buildPayload } = await import('./js/services/sync-drive.js');
       const b = await buildBackup();
       const payload = buildPayload(await exportRaw());
       const raw = await exportRaw();
@@ -2946,12 +2946,354 @@ try {
     ok("opening a finished exercise shows its result again and changes nothing", await waitFor(`document.querySelector('[data-role=ex-score]')`, 6000) && (await text(".ex-score-value")) === "Đúng 5/6" && (await dbRaw("exercises"))[0].doneAt === done1.doneAt && (await dbLive("errors")).find((e) => e.id === "e2").warmupPriority === 1 && (await count("[data-role=ex-mark-fixed]")) === 0);
 
     // the warm-up uses the priority, and asking the mistake resets it
-    const queue = await ev(`(async () => { const m = await import('/js/services/warmup.js'); const all = await new Promise(res => { const r = indexedDB.open('elh'); r.onsuccess = () => { const q = r.result.transaction('errors').objectStore('errors').getAll(); q.onsuccess = () => res(q.result.filter(x => !x.deleted)); }; }); return m.pickErrorQueue(all).map((e) => e.id); })()`);
+    const queue = await ev(`(async () => { const m = await import('./js/services/warmup.js'); const all = await new Promise(res => { const r = indexedDB.open('elh'); r.onsuccess = () => { const q = r.result.transaction('errors').objectStore('errors').getAll(); q.onsuccess = () => res(q.result.filter(x => !x.deleted)); }; }); return m.pickErrorQueue(all).map((e) => e.id); })()`);
     ok("warm-up queue: the mistake got wrong in the exercise (2 occurrences) comes before 'Many peoples' (5), the fixed one is not there", queue.join() === "e2,e3", queue.join());
-    await ev(`import('/js/services/warmup-ops.js').then((m) => m.reviewError('e2', true))`);
+    await ev(`import('./js/services/warmup-ops.js').then((m) => m.reviewError('e2', true))`);
     await sleep(500);
     ok("after the warm-up asked it, its priority is back to 0", ((await dbLive("errors")).find((e) => e.id === "e2").warmupPriority ?? 0) === 0);
-    console.log(fails === 0 ? "ALL PASS" : `${fails} FAILED`);  } else if (scenario === "layout") {
+    console.log(fails === 0 ? "ALL PASS" : `${fails} FAILED`);  } else if (scenario === "sentences" || scenario === "sentences-m") {
+    // "Câu hay" (sentence bank): capture with the real keyboard, the list page, the panel, "Hoàn thiện với Claude" with a
+    // sample answer made here (no real Claude), the backup, the dashboard chip and the warm-up step 3. Sentences are invented for this test.
+    let fails = 0;
+    const ok = (name, cond, detail = "") => { if (!cond) fails++; console.log(`${cond ? "PASS" : "FAIL"}  ${name}${detail !== "" ? " — " + detail : ""}`); };
+    const mobile = scenario === "sentences-m";
+    const tag = mobile ? "sm" : "sd";
+    const [W, H] = mobile ? [390, 844] : [1280, 800];
+    const keyEv = async (key, { code, vk, text, modifiers = 0 }) => {
+      await send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode: vk, text, modifiers });
+      await send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: vk, modifiers });
+    };
+    const KEYS = { Enter: { code: "Enter", vk: 13, text: "\r" }, Tab: { code: "Tab", vk: 9 } };
+    const press = (name) => keyEv(name, KEYS[name]);
+    const shiftEnter = () => keyEv("Enter", { code: "Enter", vk: 13, text: "\r", modifiers: 8 });
+    const alt = (n) => keyEv(String(n), { code: `Digit${n}`, vk: 48 + n, modifiers: 1 });
+    const digit = (n) => keyEv(String(n), { code: `Digit${n}`, vk: 48 + n, text: String(n) });
+    const pressChar = (c) => keyEv(c, { code: "Key" + c.toUpperCase(), vk: c.toUpperCase().charCodeAt(0), text: c });
+    const typeText = (t) => send("Input.insertText", { text: t });
+    const ev = (e) => evalJs(e);
+    const text = (sel) => ev(`document.querySelector(${JSON.stringify(sel)})?.innerText ?? ''`);
+    const count = (sel) => ev(`document.querySelectorAll(${JSON.stringify(sel)}).length`);
+    const realClick = async (sel) => {
+      const r = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) throw new Error('no ' + ${JSON.stringify(sel)}); e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: r.x, y: r.y, button: "left", clickCount: 1 });
+      await sleep(350);
+    };
+    const dbRaw = (store) => ev(`new Promise(res => { const r = indexedDB.open('elh'); r.onsuccess = () => { const q = r.result.transaction('${store}').objectStore('${store}').getAll(); q.onsuccess = () => res(q.result); }; })`);
+    const dbLive = async (store) => (await dbRaw(store)).filter((x) => !x.deleted);
+    const sentences = async () => (await dbLive("notes")).filter((n) => n.kind === "sentence");
+    const putRec = (store, rec) => ev(`new Promise(res => { const r = indexedDB.open('elh'); r.onsuccess = () => { const tx = r.result.transaction(${JSON.stringify(store)}, 'readwrite'); tx.objectStore(${JSON.stringify(store)}).put(${JSON.stringify(rec)}); tx.oncomplete = () => res(true); }; })`);
+    const reload = async () => { await send("Page.reload"); await sleep(1300); };
+    const toastText = () => text(".status-line > span");
+    const modalOpen = () => waitFor(`document.querySelector('dialog.modal[open]') && document.activeElement && document.activeElement.closest('dialog.modal')`, 5000);
+    const modalGone = () => waitFor(`!document.querySelector('dialog.modal[open]')`, 5000);
+    const noOverflow = () => ev(`document.documentElement.scrollWidth <= innerWidth`);
+    const setSelect = (sel, value) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event('change', { bubbles: true })); return e.value; })()`);
+    const setValue = (sel, value) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+    const todayIso = await ev(`(() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); })()`);
+
+    const S1 = ["While remote work offers flexibility,", "it is undeniable that it can weaken team spirit."];
+    const S2 = "I would say that, on balance, it really depends on the person.";
+    const S3 = "The line graph shows that sales rose steadily between 2010 and 2020.";
+
+    await go(BASE + "#/vocab/sentences", W, H);
+    ok("empty page: the tab strip marks 'Câu hay' and says there is nothing yet", await waitFor(`document.querySelector('.empty-state')`, 8000) && (await text(".vocab-tab[aria-current=page]")) === "Câu hay" && (await text(".empty-state")).includes("Chưa có câu hay nào"));
+    ok("the page title is 'Câu hay' and the nav item 'Từ vựng' stays marked", (await ev(`document.title`)).startsWith("Câu hay") && await ev(`document.querySelector('[data-nav=vocab][aria-current=page]') !== null`));
+
+    // ---- Capture 1 with the real keyboard: Alt+3, two lines, usage / function / topic / note ----
+    await pressChar("n");
+    await modalOpen();
+    await alt(3);
+    await sleep(150);
+    ok("Alt+3 opens the 'Câu hay' tab: sentence box focused, 3 tabs, usage + function + topic + note + source", await ev(`document.activeElement?.id === 'qc-sentence' && document.querySelectorAll('.seg-btn[role=tab]').length === 3 && ['qc-usage','qc-func','qc-topic','qc-mynote','qc-book'].every((i) => document.getElementById(i))`));
+    ok("'Dùng cho' starts on Chung when the source says nothing", (await ev(`document.getElementById('qc-usage').value`)) === "general");
+    await typeText(S1[0]);
+    await shiftEnter();
+    await typeText(S1[1]);
+    ok("Shift+Enter is a line break: the form is still open with two lines", await ev(`document.querySelector('dialog.modal[open]') !== null && document.getElementById('qc-sentence').value.includes('\\n')`), await ev(`JSON.stringify(document.getElementById('qc-sentence').value)`));
+    await setSelect("#qc-usage", "task2");
+    await setSelect("#qc-func", "concession");
+    await ev(`document.getElementById('qc-topic').focus()`);
+    await typeText("work");
+    await ev(`document.getElementById('qc-mynote').focus()`);
+    await typeText("good for a balanced paragraph");
+    ok("the topic box offers topics (here the short fallback list)", (await count("#qc-topics option")) >= 1);
+    if (mobile) { ok("390px: the capture form has no horizontal overflow", await noOverflow()); await shot(`${tag}-capture.png`); } else await shot(`${tag}-capture.png`);
+    await ev(`document.getElementById('qc-sentence').focus()`);
+    await press("Enter");
+    await modalGone();
+    await sleep(400);
+    let notes = await sentences();
+    ok("saved as a notes record: kind sentence, links [], not enriched, 2-line text, fields kept", notes.length === 1 && notes[0].kind === "sentence" && Array.isArray(notes[0].links) && notes[0].links.length === 0 && notes[0].enriched === false && notes[0].text === S1.join("\n") && notes[0].usage === "task2" && notes[0].func === "concession" && notes[0].topic === "work" && notes[0].myNote === "good for a balanced paragraph" && notes[0].favorite === false, JSON.stringify(notes[0]));
+    ok("toast: saved, with 'Hoàn thiện với Claude'", (await toastText()).startsWith("Đã lưu câu") && (await text(".status-line .toast-action")) === "Hoàn thiện với Claude", await toastText());
+    ok("the page behind refreshed itself (1 card)", await waitFor(`document.querySelectorAll('.sent-card').length === 1`, 4000));
+
+    // ---- Capture 2: Speaking source -> 'Dùng cho' follows; the topic box now offers 'work' ----
+    await pressChar("n");
+    await modalOpen();
+    ok("N reopens on the last tab (Câu hay)", await ev(`document.querySelector('.seg-btn[aria-selected=true]')?.dataset.tab === 'sentence'`));
+    ok("the topic suggestions now include the topic of the first sentence", await ev(`[...document.querySelectorAll('#qc-topics option')].some((o) => o.value === 'work')`));
+    await setSelect("#qc-book", "15");
+    await setSelect("#qc-skill", "S");
+    ok("source Speaking -> 'Dùng cho' becomes Speaking", (await ev(`document.getElementById('qc-usage').value`)) === "speaking");
+    await ev(`document.getElementById('qc-sentence').focus()`);
+    await typeText(S2);
+    await press("Enter");
+    await modalGone();
+    await sleep(400);
+
+    // ---- Duplicate: another spelling of sentence 1 is not saved ----
+    await pressChar("n");
+    await modalOpen();
+    await ev(`document.getElementById('qc-sentence').focus()`);
+    await typeText("  WHILE remote work offers   flexibility, it is undeniable that it can weaken team spirit.  ");
+    await press("Enter");
+    await modalGone();
+    await sleep(400);
+    ok("duplicate (other case and spacing): nothing created, a message with 'Xem câu'", (await sentences()).length === 2 && (await toastText()).includes("đã có") && (await text(".status-line .toast-action")) === "Xem câu", await toastText());
+
+    // ---- Capture 3: Writing Task 1 source -> Task 1 ----
+    await pressChar("n");
+    await modalOpen();
+    await setSelect("#qc-book", "15");
+    await setSelect("#qc-skill", "W");
+    await setSelect("#qc-part", "1");
+    ok("source Writing Task 1 -> 'Dùng cho' becomes Task 1", (await ev(`document.getElementById('qc-usage').value`)) === "task1");
+    await ev(`document.getElementById('qc-sentence').focus()`);
+    await typeText(S3);
+    await ev(`document.getElementById('qc-topic').focus()`);
+    await typeText("education");
+    await press("Enter");
+    await modalGone();
+    await sleep(400);
+    notes = await sentences();
+    const byText = (t) => notes.find((n) => n.text === t);
+    ok("3 sentences; the source is its own field; no word or error was created", notes.length === 3 && byText(S3).source?.skill === "W" && byText(S3).source?.part === 1 && byText(S2).source?.skill === "S" && byText(S2).usage === "speaking" && (await dbLive("vocab")).length === 0 && (await dbLive("errors")).length === 0);
+    ok("no occurrences were written for sentences", (await dbLive("occurrences")).length === 0);
+    ok("notesFor never returns a sentence", await ev(`(async () => { const m = await import('./js/services/notebook-ops.js'); const all = await new Promise(res => { const r = indexedDB.open('elh'); r.onsuccess = () => { const q = r.result.transaction('notes').objectStore('notes').getAll(); q.onsuccess = () => res(q.result); }; }); return m.notesFor(all, 'test', '15-1').length === 0 && m.notesFor(all, 'notebook', 'x').length === 0; })()`));
+    const ids = { s1: byText(S1.join("\n")).id, s2: byText(S2).id, s3: byText(S3).id };
+    const live = async (id) => (await sentences()).find((n) => n.id === id);
+
+    // ---- The page: list, tabs, filters, search, favourites ----
+    await go(BASE + "#/vocab/sentences", W, H);
+    await waitFor(`document.querySelectorAll('.sent-card').length === 3`, 8000);
+    ok("3 cards, stats 'Tổng 3 câu · ★ 0 · Chờ hoàn thiện 3', newest first", (await count(".sent-card")) === 3 && (await text(".vocab-stats")).replace(/\s+/g, " ") === "Tổng 3 câu · ★ 0 · Chờ hoàn thiện 3" && (await ev(`document.querySelector('.sent-card').dataset.id`)) === ids.s3);
+    ok("each card shows the chips: usage, function, topic and the source", (await text(`.sent-card[data-id="${ids.s1}"] .sent-meta`)).includes("Task 2") && (await text(`.sent-card[data-id="${ids.s1}"] .sent-meta`)).includes("Nhượng bộ") && (await text(`.sent-card[data-id="${ids.s3}"] .sent-meta`)).includes("Cam 15"));
+    ok("tap targets: the star and the sentence are >= 44px", await ev(`[...document.querySelectorAll('.sent-card')].every((c) => { const s = c.querySelector('.star-btn').getBoundingClientRect(); return s.height >= 44 && s.width >= 44 && c.querySelector('.sent-text').getBoundingClientRect().height >= 44; })`));
+    if (mobile) ok("390px: the list has no horizontal overflow", await noOverflow());
+    await shot(`${tag}-list.png`);
+    await go(BASE + "#/vocab", W, H);
+    await waitFor(`document.querySelector('.vocab-tabs')`, 6000);
+    ok("the Từ vựng page has the tab strip too, marking 'Từ vựng'", (await text(".vocab-tab[aria-current=page]")) === "Từ vựng");
+    await realClick(".vocab-tab[data-tab=sentences]");
+    await waitFor(`document.querySelectorAll('.sent-card').length === 3`, 6000);
+
+    await setSelect("[data-filter=usage]", "task2");
+    ok("filter 'Task 2' -> 1 card", (await count(".sent-card")) === 1);
+    await setSelect("[data-filter=usage]", "");
+    await setSelect("[data-filter=func]", "concession");
+    ok("filter by function 'Nhượng bộ' -> 1 card", (await count(".sent-card")) === 1);
+    await setSelect("[data-filter=func]", "");
+    await setSelect("[data-filter=topic]", "education");
+    ok("filter by topic 'education' -> the graph sentence", (await count(".sent-card")) === 1 && (await ev(`document.querySelector('.sent-card').dataset.id`)) === ids.s3);
+    await setSelect("[data-filter=topic]", "__none");
+    ok("filter 'Chưa có chủ đề' -> the Speaking sentence", (await count(".sent-card")) === 1 && (await ev(`document.querySelector('.sent-card').dataset.id`)) === ids.s2);
+    await setSelect("[data-filter=topic]", "");
+    await setValue("[data-role=search]", "BALANCE");
+    ok("search ignores case (finds the note 'balanced paragraph' and the Speaking sentence)", (await count(".sent-card")) === 2);
+    await setValue("[data-role=search]", "zzz");
+    ok("nothing matches -> 'Không có câu nào khớp bộ lọc'", (await text(".empty-state")).includes("Không có câu nào khớp"));
+    await setValue("[data-role=search]", "");
+
+    await realClick(`.sent-card[data-id="${ids.s2}"] [data-role=star]`);
+    await waitFor(`document.querySelector('.sent-card[data-id="${ids.s2}"]')?.dataset.fav === 'true'`, 4000);
+    ok("star: the card is marked, the note stores favorite:true, stats say ★ 1", (await live(ids.s2)).favorite === true && (await text(".vocab-stats")).includes("★ 1"));
+    await realClick("[data-role=filter-fav]");
+    ok("chip '★ Yêu thích' -> only the favourite", (await count(".sent-card")) === 1);
+    await realClick("[data-role=filter-fav]");
+
+    // ---- Panel: edit, duplicate refused, save ----
+    await realClick(`.sent-card[data-id="${ids.s3}"] [data-role=open]`);
+    ok("the panel opens with the fields filled", await waitFor(`document.querySelector('dialog.sheet[open] #sp-text')`, 4000) && (await ev(`document.getElementById('sp-text').value`)) === S3 && (await ev(`document.getElementById('sp-usage').value`)) === "task1" && (await ev(`document.getElementById('sp-topic').value`)) === "education");
+    ok("the panel says the sentence is not completed yet and offers Claude", (await count("[data-role=sentence-enrich]")) === 1);
+    if (mobile) { ok("390px: the panel has no horizontal overflow", await noOverflow()); await shot(`${tag}-panel.png`); }
+    await setSelect("#sp-func", "trend");
+    await setValue("#sp-note", "use for the first sentence of the overview");
+    await setValue("#sp-text", S2);
+    await realClick("[data-role=sentence-save]");
+    ok("saving the text of another sentence is refused, nothing changes", (await text("dialog.sheet .form-error")).includes("giống") && (await live(ids.s3)).func === "");
+    await setValue("#sp-text", S3 + " (Task 1)");
+    await realClick("[data-role=sentence-save]");
+    await sleep(500);
+    const edited = await live(ids.s3);
+    ok("save: text, function and note updated; still not enriched", edited.text === S3 + " (Task 1)" && edited.func === "trend" && edited.myNote.startsWith("use for") && edited.enriched === false);
+    await ev(`document.querySelector('dialog.sheet .icon-btn').click()`);
+    await sleep(300);
+
+    // ---- "Hoàn thiện với Claude" ----
+    ok("the button on the page reads 'Hoàn thiện với Claude (3)'", (await text("[data-role=enrich-open]")) === "Hoàn thiện với Claude (3)");
+    await realClick("[data-role=enrich-open]");
+    ok("dialog opens: '3 câu'", await modalOpen() && (await text(".modal-title")) === "Hoàn thiện với Claude · 3 câu");
+    await ev(`navigator.clipboard.writeText = (t) => { window.__clip = t; return Promise.resolve(); }`);
+    await realClick("[data-role=enrich-copy]");
+    const prompt = (await ev(`window.__clip ?? ''`)) || (await ev(`document.querySelector('[data-role=enrich-fallback]').value`));
+    ok("the prompt: task, the sentences, usage; no source, no favourite, no review data", prompt.includes("sentence_enrich") && prompt.includes("it is undeniable that it can weaken team spirit") && prompt.includes('"usage": "speaking"') && !/"book"|Cam 15|favorite|reviewCount|lastReviewed/.test(prompt));
+    const answerOf = (items, extra = {}) => JSON.stringify({ schemaVersion: 1, task: "sentence_enrich", items, ...extra }, null, 2);
+    const item = (id, o) => ({ id, meaningVi: "Nghĩa mẫu.", frame: "While X, it is undeniable that Y.", phrases: [{ phrase: "on balance", meaningVi: "xét tổng thể" }, { phrase: "it depends on", meaningVi: "tuỳ thuộc vào" }], example: "While trains are cheap, it is undeniable that they can be slow.", exampleTopic: "transport", ...o });
+    await setValue("[data-role=enrich-input]", "Xin lỗi, tôi không làm được.");
+    await realClick("[data-role=enrich-read]");
+    ok("not JSON: a Vietnamese error and nothing saved", (await text("[data-role=enrich-error]")).includes("Không thấy JSON") && (await sentences()).every((n) => !n.enriched));
+    await setValue("[data-role=enrich-input]", answerOf([item(ids.s1, { frame: "" })]));
+    await realClick("[data-role=enrich-read]");
+    ok("a missing 'frame' is named in the error; nothing saved", (await text("[data-role=enrich-error]")).includes("thiếu frame") && (await sentences()).every((n) => !n.enriched));
+    await setValue("[data-role=enrich-input]", "Đây là kết quả:\n```json\n" + answerOf([
+      item(ids.s1, { function: "conclusion" }),
+      item(ids.s2, { function: "opinion", phrases: [{ phrase: "on balance", meaningVi: "xét tổng thể" }] }),
+      item(ids.s3),
+    ]) + "\n```");
+    await realClick("[data-role=enrich-read]");
+    ok("review: 3 cards, nothing saved yet", await waitFor(`document.querySelectorAll('.enrich-row').length === 3`, 4000) && (await sentences()).every((n) => !n.enriched));
+    ok("sentences that already have a function keep it (no select); the empty one offers Claude's suggestion, already chosen", (await count(`.enrich-row[data-id="${ids.s1}"] [data-f=func]`)) === 0 && (await count(`.enrich-row[data-id="${ids.s3}"] [data-f=func]`)) === 0 && (await ev(`document.querySelector('.enrich-row[data-id="${ids.s2}"] [data-f=func]').value`)) === "opinion");
+    ok("each card has two phrase slots (the second empty for sentence 2)", (await count(`.enrich-row[data-id="${ids.s2}"] [data-f^=phrase]`)) === 4 && (await ev(`document.querySelector('.enrich-row[data-id="${ids.s2}"] [data-f=phrase1-phrase]').value`)) === "");
+    if (mobile) ok("390px: the review has no horizontal overflow and the dialog fits", await noOverflow() && await ev(`(() => { const r = document.querySelector('dialog.modal').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })()`));
+    await shot(`${tag}-review.png`);
+    await setValue(`.enrich-row[data-id="${ids.s3}"] [data-f=frame]`, "");
+    await realClick("[data-role=enrich-save]");
+    ok("an empty frame blocks the save", (await sentences()).every((n) => !n.enriched) && await ev(`!!document.querySelector('.enrich-row-error:not([hidden])')`));
+    await setValue(`.enrich-row[data-id="${ids.s3}"] [data-f=frame]`, "The graph shows that X rose from A to B.");
+    await realClick("[data-role=enrich-save]");
+    await modalGone();
+    await sleep(500);
+    notes = await sentences();
+    const n1 = notes.find((n) => n.id === ids.s1), n2 = notes.find((n) => n.id === ids.s2), n3 = notes.find((n) => n.id === ids.s3);
+    ok("saved: all enriched with frame, meaning, example and the topic of the example", notes.every((n) => n.enriched && n.frame && n.meaningVi && n.exampleEn && n.exampleTopic === "transport"));
+    ok("function: kept for sentence 1 (concession) and 3 (trend), filled for sentence 2 (opinion)", n1.func === "concession" && n2.func === "opinion" && n3.func === "trend");
+    ok("the learner's text, topic and note are untouched; phrases kept (2, 1, 2); frame edit saved", n1.text === S1.join("\n") && n1.topic === "work" && n1.myNote === "good for a balanced paragraph" && n1.phrases.length === 2 && n2.phrases.length === 1 && n3.frame === "The graph shows that X rose from A to B.");
+    ok("the toast counts what was saved", (await toastText()).startsWith("Đã lưu 3 câu"), await toastText());
+    await waitFor(`document.querySelector('[data-role=enrich-open]')?.disabled === true`, 4000);
+    ok("the Claude button is disabled when nothing waits", (await text("[data-role=enrich-open]")) === "Hoàn thiện với Claude");
+
+    // ---- Panel after enrich: frame slots, phrases, add to the Vocabulary Bank ----
+    await realClick(`.sent-card[data-id="${ids.s1}"] [data-role=open]`);
+    await waitFor(`document.querySelector('[data-role=sentence-claude]')`, 4000);
+    ok("the panel shows the meaning, the frame with highlighted slots, the phrases and the example with its topic", (await text("[data-role=sentence-claude]")).includes("Nghĩa mẫu") && (await count(".frame-slot")) === 2 && (await count(".sent-phrase")) === 2 && (await text("[data-role=sentence-claude]")).toLowerCase().includes("chủ đề transport"));
+    await shot(`${tag}-panel-enriched.png`);
+    if (mobile) ok("390px: the enriched panel has no horizontal overflow", await noOverflow());
+    await realClick("[data-role=phrase-add][data-i='0']");
+    await sleep(600);
+    const vocab = await dbLive("vocab");
+    ok("'Thêm vào Vocabulary Bank': a word card with the sentence as its context, pending for Claude", vocab.length === 1 && vocab[0].word === "on balance" && vocab[0].enriched === false && vocab[0].contexts[0]?.sentence === S1.join("\n"));
+    ok("the button now says 'Đã thêm vào kho' and is disabled; the note remembers it", (await text("[data-role=phrase-add][data-i='0']")) === "Đã thêm vào kho" && await ev(`document.querySelector("[data-role=phrase-add][data-i='0']").disabled`) && (await live(ids.s1)).phrases[0].added === true);
+    await ev(`document.querySelector('dialog.sheet .icon-btn').click()`);
+    await sleep(300);
+
+    // ---- Delete (soft) with a question ----
+    await realClick(`.sent-card[data-id="${ids.s2}"] [data-role=open]`);
+    await waitFor(`document.querySelector('[data-role=sentence-delete]')`, 4000);
+    await realClick("[data-role=sentence-delete]");
+    await modalOpen();
+    await ev(`[...document.querySelectorAll('dialog.modal button')].find((b) => b.textContent === 'Xoá').click()`);
+    await sleep(600);
+    ok("soft delete: the record stays with deleted:true, the card is gone", (await dbRaw("notes")).find((n) => n.id === ids.s2)?.deleted === true && (await count(".sent-card")) === 2 && (await sentences()).length === 2);
+    await putRec("notes", { ...(await dbRaw("notes")).find((n) => n.id === ids.s2), deleted: false, updatedAt: new Date().toISOString() }); // as if a sync brought it back
+    await reload();
+    await waitFor(`document.querySelectorAll('.sent-card').length === 3`, 8000);
+
+    // ---- Backup and restore ----
+    const rt = await ev(`(async () => {
+      const { buildBackup, importData } = await import('./js/services/backup.js');
+      const { exportRaw, clearAll } = await import('./js/services/repo.js');
+      const { STORE_NAMES } = await import('./js/services/schema.js');
+      const b = await buildBackup();
+      const pick = async () => JSON.stringify((await exportRaw()).notes.filter((n) => n.kind === 'sentence').sort((x, y) => x.id.localeCompare(y.id)));
+      const before = await pick();
+      await clearAll();
+      const wiped = (await exportRaw()).notes.length;
+      await importData(JSON.parse(JSON.stringify(b)), 'replace', { autoBackup: false });
+      const after = await pick();
+      return { schema: b.schemaVersion, stores: Object.keys(b.data).length, names: STORE_NAMES.length, inFile: b.data.notes.filter((n) => n.kind === 'sentence').length, wiped, same: before === after, count: JSON.parse(after).length };
+    })()`);
+    ok("backup: schema 3, still 11 stores, the 3 sentences are in the file", rt.schema === 3 && rt.stores === 11 && rt.names === 11 && rt.inFile === 3, JSON.stringify(rt));
+    ok("backup -> wipe -> restore (replace): the sentences come back identical", rt.wiped === 0 && rt.same && rt.count === 3, JSON.stringify(rt));
+    const syncCount = await ev(`(async () => {
+      const { buildPayload } = await import('./js/services/sync-drive.js');
+      const { exportRaw } = await import('./js/services/repo.js');
+      return buildPayload(await exportRaw()).data.notes.filter((n) => n.kind === 'sentence').length;
+    })()`);
+    ok("the Drive payload carries the sentences too", syncCount === 3);
+    const oldFile = { app: "english-learning-hub", schemaVersion: 2, exportedAt: "2026-11-01T00:00:00Z", data: { notes: [{ id: "old-note", text: "pasted", example: "", citation: "", origin: "notebooklm", links: [{ type: "notebook", id: "nb" }], createdAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-01T00:00:00Z", deleted: false }] } };
+    const merged = await ev(`(async () => {
+      const { importData } = await import('./js/services/backup.js');
+      const { exportRaw } = await import('./js/services/repo.js');
+      await importData(${JSON.stringify(oldFile)}, 'merge', { autoBackup: false });
+      const notes = (await exportRaw()).notes;
+      return { total: notes.length, sentences: notes.filter((n) => n.kind === 'sentence').length };
+    })()`);
+    ok("an old schema-2 file merges in: its note arrives, the 3 sentences stay", merged.total === 4 && merged.sentences === 3, JSON.stringify(merged));
+    await reload();
+    await waitFor(`document.querySelectorAll('.sent-card').length === 3`, 8000);
+
+    // ---- Dashboard chip ----
+    await go(BASE + "#/", W, H);
+    await waitFor(`document.querySelector('[data-role=due-chip]')`, 8000);
+    ok("Dashboard: 'Đến hạn ôn: 0 từ · 0 lỗi · 2 câu hay' (at most 2)", (await text("[data-role=due-chip]")) === "Đến hạn ôn: 0 từ · 0 lỗi · 2 câu hay", await text("[data-role=due-chip]"));
+    if (mobile) ok("390px: the Dashboard has no horizontal overflow", await noOverflow());
+
+    // ---- Warm-up with step 3 ----
+    const header = () => ev(`({ steps: [...document.querySelectorAll('.wu-step')].map((s) => s.textContent.trim().replace(/\\s+/g, ' ')), current: document.querySelector('.wu-step[aria-current=step]')?.textContent.trim().slice(0, 2) ?? '' })`);
+    await go(BASE + "#/warmup", W, H);
+    await waitFor(`document.querySelector('.wu-card')`, 6000);
+    ok("step 1 with nothing due: the header already lists 3 steps (a sentence is due)", (await header()).steps.length === 3 && (await header()).steps[2].startsWith("3. Câu hay"), JSON.stringify(await header()));
+    await press("Enter"); await sleep(250);
+    ok("step 2 with nothing to practise: the button says 'Sang bước 3'", (await text(".wu-card")).includes("Chưa có lỗi nào để luyện") && (await text(".wu-card .btn-primary")).includes("Sang bước 3"));
+    await press("Enter"); await sleep(300);
+    await waitFor(`document.querySelector('[data-role=sentence-frame]')`, 4000);
+    ok("step 3: the stepper marks '3', progress 0/2, the clock shows 03:00", (await header()).current === "3." && (await text(".wu-progress")) === "0/2" && (await text(".wu-clock")) === "03:00", JSON.stringify(await header()) + (await text(".wu-clock")));
+    ok("the favourite comes first: its frame is shown (not the sentence), with a topic hint", (await text("[data-role=sentence-frame]")) === n2.frame && !(await text(".wu-card")).includes(S2) && /chủ đề: \S/.test(await text(".wu-card")), await text(".wu-card"));
+    ok("the 'Bỏ qua' button is there", (await text(".wu-skip")) === "Bỏ qua");
+    ok("the 3-step stepper fits its pill (nothing cut off)", await ev(`(() => { const p = document.querySelector('.wu-steps'); return p.scrollWidth <= p.clientWidth + 1 && [...p.children].every((s) => s.getBoundingClientRect().right <= p.getBoundingClientRect().right + 1); })()`));
+    if (mobile) ok("390px: step 3 has no horizontal overflow and the header fits", await noOverflow() && await ev(`document.querySelector('.wu-header').getBoundingClientRect().right <= innerWidth + 1`));
+    await shot(`${tag}-warmup-step3.png`);
+    await typeText("While this film is long, it is undeniable that it is moving.");
+    await press("Enter"); await sleep(250);
+    const reveal = await text("[data-role=sentence-reveal]");
+    ok("Enter shows my answer, the original sentence, Claude's example (labelled) and the two grades", reveal.includes("Câu bạn viết: While this film") && reveal.includes(S2) && reveal.includes("Ví dụ của Claude (transport)") && (await count(".wu-self button")) === 2, reveal.replace(/\s+/g, " "));
+    await shot(`${tag}-warmup-step3-reveal.png`);
+    await digit(2); await sleep(500);
+    const afterFirst = await live(ids.s2);
+    ok("grade 'Dùng được' (key 2): the note stores today, usable, count 1; the answer written is stored nowhere", afterFirst.lastReviewedAt === todayIso && afterFirst.lastResult === "usable" && afterFirst.reviewCount === 1 && !JSON.stringify(await dbRaw("notes")).includes("this film is long"));
+    ok("the second sentence appears (progress 1/2)", await waitFor(`document.querySelector('.wu-progress')?.textContent === '1/2'`, 3000));
+    await realClick(".wu-skip");
+    await waitFor(`document.querySelector('.wu-summary')`, 4000);
+    const sum = await text(".wu-summary");
+    ok("summary: '1/1 câu dùng được' (the skipped one is not counted), 'Bỏ qua: 1 câu', the card 'Câu hay cần luyện thêm'", sum.includes("1/1 câu") && sum.includes("dùng được") && sum.includes("Bỏ qua: 1 câu") && sum.includes("Câu hay cần luyện thêm"), sum.replace(/\s+/g, " "));
+    ok("the summary has one header", (await count(".wu-header")) === 1);
+    const sess = (await dbLive("sessions"))[0];
+    ok("the session stores sentencesTotal 1 and sentencesUsable 1; the skipped sentence is untouched", sess.warmup.sentencesTotal === 1 && sess.warmup.sentencesUsable === 1 && (await sentences()).filter((n) => n.lastReviewedAt).length === 1);
+    if (mobile) ok("390px: the summary has no overflow", await noOverflow());
+    await shot(`${tag}-warmup-summary.png`);
+
+    await go(BASE + "#/", W, H);
+    await waitFor(`document.querySelector('[data-role=due-chip]')`, 8000);
+    ok("Dashboard after: the warm-up line says 'câu hay dùng được 1/1'; 2 sentences are still due", await waitFor(`document.querySelector('.activity-item[data-kind=warmup]')?.textContent.includes('câu hay dùng được 1/1')`, 4000) && (await text("[data-role=due-chip]")).endsWith("2 câu hay"), await text("[data-role=due-chip]"));
+
+    // ---- Warm-up without step 3: no sentence is due (all reviewed today) ----
+    for (const n of await sentences()) await putRec("notes", { ...n, lastReviewedAt: todayIso, lastResult: "usable", updatedAt: new Date().toISOString() });
+    await go(BASE + "#/", W, H);
+    await reload();
+    await waitFor(`document.querySelector('[data-role=due-chip]')`, 8000);
+    ok("Dashboard: no sentence due -> no '· N câu hay' in the chip", (await text("[data-role=due-chip]")) === "Đến hạn ôn: 0 từ · 0 lỗi", await text("[data-role=due-chip]"));
+    await go(BASE + "#/warmup", W, H);
+    await waitFor(`document.querySelector('.wu-card')`, 6000);
+    ok("warm-up with no sentence due: only 2 steps in the header (still 15 minutes)", (await header()).steps.length === 2, JSON.stringify(await header()));
+    await press("Enter"); await sleep(250);
+    ok("step 2 empty: the button goes straight to the summary", (await text(".wu-card .btn-primary")).includes("Xem tổng kết"));
+    await press("Enter"); await sleep(300);
+    await waitFor(`document.querySelector('.wu-summary')`, 4000);
+    const sum2 = await text(".wu-summary");
+    ok("summary without step 3: nothing about sentences", !/câu dùng|Câu hay|Bỏ qua: \d+ câu/.test(sum2) && !/\/\d+ câu/.test(sum2), sum2.replace(/\s+/g, " "));
+    await shot(`${tag}-warmup-nostep3.png`);
+    console.log(fails === 0 ? "\nALL PASS" : `\n${fails} FAILED`);
+  } else if (scenario === "layout") {
     for (const [w, h, n] of [[1280, 800, "d"], [900, 800, "t"], [390, 800, "m"]]) {
       await go(BASE + "#/", w, h);
       await sleep(500);

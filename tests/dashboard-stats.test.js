@@ -21,7 +21,7 @@ test("empty database: zeros, no next test history, isEmpty", () => {
   const d = computeDashboard({ today: TODAY });
   assert.equal(d.isEmpty, true);
   assert.deepEqual(d.next, { book: 10, test: 1, reason: "start" });
-  assert.deepEqual(d.due, { words: 0, errors: 0 });
+  assert.deepEqual(d.due, { words: 0, errors: 0, sentences: 0 });
   assert.equal(d.warmedToday, false);
   assert.deepEqual([d.progress.done, d.progress.total, d.progress.pct, d.progress.currentBook], [0, 40, 0, null]);
   assert.equal(d.band.overall, null);

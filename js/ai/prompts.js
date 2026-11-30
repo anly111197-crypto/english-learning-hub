@@ -1,8 +1,8 @@
 // Prompts for Claude (spec 7.3). Pure text builders: same prompt for copy/paste now and the API in step 9.
 // Only what the learner typed goes in (words, their own context sentences, wrong sentences, existing signatures):
 // no book/test names, no learning progress.
-import { ERROR_TYPES } from "../services/taxonomy.js";
-import { AI_SCHEMA_VERSION, POS_VALUES, MAX_ENRICH_BATCH, CRITERIA, CRITERIA_LABELS, ANALYSIS_TASKS, ITEMS_PER_ERROR, MAX_EXERCISE_ERRORS } from "./schema.js";
+import { ERROR_TYPES, SENTENCE_FUNCTIONS, SENTENCE_USAGE } from "../services/taxonomy.js";
+import { AI_SCHEMA_VERSION, POS_VALUES, MAX_ENRICH_BATCH, CRITERIA, CRITERIA_LABELS, ANALYSIS_TASKS, ITEMS_PER_ERROR, MAX_EXERCISE_ERRORS, MAX_SENTENCE_PHRASES } from "./schema.js";
 
 const MAX_SIGNATURES = 200;
 const json = (value) => JSON.stringify(value, null, 2);
@@ -79,11 +79,49 @@ export function buildErrorEnrichPrompt(items, signatures = []) {
 }
 
 // input: { items, signatures? }
+export function buildSentenceEnrichPrompt(items) {
+  const input = items.map((i) => ({
+    id: i.id, sentence: i.sentence, usage: i.usage,
+    ...(i.function ? { function: i.function } : {}), ...(i.topic ? { topic: i.topic } : {}),
+  }));
+  return [
+    ...COMMON,
+    "",
+    "TASK sentence_enrich: the learner saved useful sentences for IELTS Writing and Speaking. Explain each one so it can be reused.",
+    `"usage" is one of ${SENTENCE_USAGE.map((u) => u.value).join(", ")} (task1 = Writing Task 1, task2 = Writing Task 2, general = any).`,
+    "",
+    "For each item return:",
+    '- "id": copy from the input.',
+    '- "meaningVi": a short Vietnamese explanation of what the sentence says and when it is used.',
+    '- "frame": a reusable template of the sentence. Keep the linking words and the grammar skeleton, and replace the content with capital-letter slots such as X, Y, Z, e.g. "While X, it is undeniable that Y."',
+    `- "phrases": 1 to ${MAX_SENTENCE_PHRASES} worthwhile expressions from the sentence, as [{ "phrase": "...", "meaningVi": "..." }] (the phrase in its base form, as written in the sentence).`,
+    '- "example": ONE new English sentence that you write yourself, built on the same frame but about a DIFFERENT topic from the original.',
+    '- "exampleTopic": the topic of that new sentence, one or two words in English.',
+    `- "function" (only when the input item has no "function"): your suggestion for the job of the sentence, one of ${SENTENCE_FUNCTIONS.map((f) => f.value).join(", ")}. Leave it out when the input already has one.`,
+    "Do not invent sources, do not quote textbooks, and do not mention Cambridge.",
+    "",
+    "Answer format:",
+    json({
+      schemaVersion: AI_SCHEMA_VERSION,
+      task: "sentence_enrich",
+      items: [{
+        id: "<id>", meaningVi: "...", frame: "While X, it is undeniable that Y.",
+        phrases: [{ phrase: "it is undeniable that", meaningVi: "không thể phủ nhận rằng" }],
+        example: "While online shopping saves time, it is undeniable that it can hurt local shops.", exampleTopic: "shopping", function: "concession",
+      }],
+    }),
+    "",
+    `Input (${input.length} item${input.length === 1 ? "" : "s"}):`,
+    json(input),
+  ].join("\n");
+}
+
 export function buildPrompt(task, input) {
   if (!Array.isArray(input?.items) || input.items.length === 0) throw new Error("Không có mục nào để gửi Claude.");
   if (input.items.length > MAX_ENRICH_BATCH) throw new Error(`Mỗi lần chỉ gửi tối đa ${MAX_ENRICH_BATCH} mục.`);
   if (task === "vocab_enrich") return buildVocabEnrichPrompt(input.items);
   if (task === "error_enrich") return buildErrorEnrichPrompt(input.items, input.signatures);
+  if (task === "sentence_enrich") return buildSentenceEnrichPrompt(input.items);
   throw new Error(`Tác vụ "${task}" chưa hỗ trợ.`);
 }
 

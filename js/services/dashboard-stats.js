@@ -5,6 +5,7 @@ import { nextTest, latestAttempt } from "./next-test.js";
 import { isDue, isoDate } from "./leitner.js";
 import { summarizeErrors } from "./errors.js";
 import { pickErrorQueue } from "./warmup.js";
+import { pickSentences } from "./sentences.js";
 import { formatBand } from "./bands.js";
 
 export const TARGET_BAND = 7.0;
@@ -51,6 +52,7 @@ function sessionItem(s) {
   const parts = [];
   if (w.vocabTotal) parts.push(`nhớ ${w.vocabCorrect}/${w.vocabTotal} từ`);
   if (w.errorsTotal) parts.push(`sửa đúng ${w.errorsCorrect}/${w.errorsTotal} lỗi`);
+  if (w.sentencesTotal) parts.push(`câu hay dùng được ${w.sentencesUsable ?? 0}/${w.sentencesTotal}`);
   return {
     id: `session:${s.id}`, kind: "warmup", date: s.date, ts: s.updatedAt ?? "",
     title: "Khởi động", detail: parts.join(" · "), href: "#/warmup", linkLabel: "Khởi động",
@@ -82,9 +84,11 @@ function captureItems(occurrences) {
   });
 }
 
+const gradedWarmup = (s) => (s.warmup?.vocabTotal ?? 0) + (s.warmup?.errorsTotal ?? 0) + (s.warmup?.sentencesTotal ?? 0) > 0;
+
 // The newest `limit` items from attempts, warm-up sessions and quick capture, newest first.
 export function recentActivity({ attempts = [], sessions = [], occurrences = [] }, today, limit = ACTIVITY_LIMIT) {
-  const gradedSessions = live(sessions).filter((s) => (s.warmup?.vocabTotal ?? 0) + (s.warmup?.errorsTotal ?? 0) > 0);
+  const gradedSessions = live(sessions).filter(gradedWarmup);
   return [...live(attempts).map(attemptItem), ...gradedSessions.map(sessionItem), ...captureItems(occurrences)]
     .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.ts).localeCompare(String(a.ts)) || a.id.localeCompare(b.id))
     .slice(0, limit)
@@ -92,7 +96,7 @@ export function recentActivity({ attempts = [], sessions = [], occurrences = [] 
 }
 
 // ---- The numbers ----
-export function computeDashboard({ attempts = [], tests = [], vocab = [], errors = [], occurrences = [], sessions = [], bookOrder, today = isoDate() } = {}) {
+export function computeDashboard({ attempts = [], tests = [], vocab = [], errors = [], occurrences = [], sessions = [], notes = [], bookOrder, today = isoDate() } = {}) {
   const liveAttempts = live(attempts);
   const liveVocab = live(vocab);
   const liveErrors = live(errors);
@@ -110,14 +114,14 @@ export function computeDashboard({ attempts = [], tests = [], vocab = [], errors
   const top = errorSummary.top;
 
   const dueWords = liveVocab.filter((w) => isDue(w, today)).length;
-  const warmedToday = live(sessions).some((s) => s.date === today && (s.warmup?.vocabTotal ?? 0) + (s.warmup?.errorsTotal ?? 0) > 0);
+  const warmedToday = live(sessions).some((s) => s.date === today && gradedWarmup(s));
 
   const gap = overall === null ? null : Math.max(0, TARGET_BAND - overall);
   const typeQuery = top ? (top.slug === "" ? "unknown" : top.slug) : null;
 
   return {
     next,
-    due: { words: dueWords, errors: pickErrorQueue(liveErrors).length },
+    due: { words: dueWords, errors: pickErrorQueue(liveErrors).length, sentences: pickSentences(notes, today).length },
     warmedToday,
     progress: {
       done, total: TOTAL_TESTS, pct: Math.round((done / TOTAL_TESTS) * 100),

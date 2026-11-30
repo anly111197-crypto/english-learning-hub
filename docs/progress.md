@@ -24,6 +24,7 @@
 | 8f | Lịch học trên Dashboard: cài đặt lịch, thẻ Hôm nay, dải 7 ngày, tiến độ x/160; store `settings`, DB 4, schema 3 | commit "Dashboard: study schedule" |
 | 8e | Đổi tên hiển thị thành "IELTS 7.0" (manifest, title, thanh bên, tiêu đề tab, thông báo sao lưu) và vẽ lại 3 biểu tượng (nền #0D233D, chữ #18A6A6, Plus Jakarta Sans 800, nằm trong vùng an toàn). Không đổi định danh kỹ thuật (DB "elh", khoá "elh.*", "elh-data.json", cache "elh-v*, start_url, scope) | commit "Rename app to IELTS 7.0 and new icons" |
 | 8d | Màn Luyện đề: thanh kéo chia đề/phiếu (laptop) và PDF cuộn được trên iPhone/iPad bằng PDF.js | commit "Practice run: divider and PDF.js viewer for iPad" |
+| 8g | Câu hay: tab ghi nhanh thứ 3, tab `#/vocab/sentences`, `sentence_enrich`, bước 3 của khởi động (store `notes`, schema 3 giữ nguyên) | commit "Sentence bank (Câu hay)" (`git log --grep="Sentence bank"`) |
 
 ## 2. Quy Æ°á»›c chÆ°a cÃ³ trong spec
 
@@ -40,10 +41,11 @@
 - **Writing & Speaking AI** (`views/ai-studio.js`, route `#/ai/writing` và `#/ai/speaking`, `?id=`): `ai/schema.js` `parseAnalysisResult`, `ai/prompts.js` `buildAnalysisPrompt`, `services/analysis.js` (thuần: band tổng tính lại, định vị highlight, dựng khay) và `analysis-ops.js` (lưu, chống trùng, ghi band). `components/copy-paste.js` là khối sao chép/dán dùng chung với 8a. Thanh lưu dính đáy phải nằm trên nút FAB.
 - **Thu âm Speaking** (`components/recorder-ui.js`, `services/recorder.js` thuần, `recording-ops.js`): store `recordings` nằm trong `services/local-schema.js`, ngoài `STORE_DEFS`, nên không vào backup/Drive. IndexedDB phiên bản 3 (`DB_VERSION`), `upgradeDb` trong `db-upgrade.js`. Ai thêm store chỉ có trên máy thì làm theo cách này.
 - **Bài tập từ lỗi** (`views/exercise.js`, route `#/errors/exercise/<id>`; `components/exercise-start.js`; `services/exercise.js` thuần: chuẩn hoá, chấm, điểm, gợi ý khắc phục, thống kê; `exercise-ops.js`; `exercise-remap.js`). Bài được lưu ngay khi dán JSON và mỗi câu lưu ngay. `warmupPriority` trên thẻ lỗi làm `pickWarmupErrors` ưu tiên lỗi vừa làm sai. Ai gộp lỗi phải trỏ lại cả `items[].errorId`.
+- **Câu hay** (`services/sentences.js` thuần: nhãn, trùng, lọc, chọn câu ôn, dòng enrich; `sentence-ops.js` IndexedDB; `views/sentences.js` + `components/vocab-tabs.js`; `css/sentences.css`): bản ghi `notes` có `kind: "sentence"` và `links: []`, nên `notesFor` không bao giờ liệt kê chúng; ai đọc `notes` để hiển thị note Notebook phải lọc theo `links` (hoặc bỏ `kind: "sentence"`). Khởi động thêm bước 3 chỉ khi `pickSentences` có câu (`state.sentences`); `afterQuestion` nhận `hasStep3`. `loadEnrichBatch`/`saveRows`/`countPendingByKind` có thêm kind `sentence`. Dữ liệu mẫu và test tự viết, không chép từ sách.
 - **XoÃ¡ má»m**: báº£n ghi cÃ³ `deleted`; táº¡o láº¡i cÃ¹ng id thÃ¬ há»“i sinh. `vocab.lemmaPos`, `notes.linkKeys` lÃ  chá»‰ má»¥c dáº«n xuáº¥t.
 
 **Kiá»ƒm thá»­**
-- ÄÆ¡n vá»‹: `node --test tests/*.test.js` (314 test, pass).
+- ÄÆ¡n vá»‹: `node --test tests/*.test.js` (375 test, pass).
 - Headless (Chrome qua CDP, phÃ­m vÃ  chuá»™t tháº­t): `python -m http.server 8765` á»Ÿ thÆ° má»¥c repo, rá»“i `node tests/e2e/run.mjs <ká»‹ch báº£n> [thÆ°-má»¥c-xuáº¥t]`. Danh sÃ¡ch ká»‹ch báº£n vÃ  cÃ¡ch Ä‘á»c káº¿t quáº£: `tests/e2e/README.md`. Script luÃ´n thoÃ¡t mÃ£ 0, pháº£i tá»± Ä‘á»c `FAIL` vÃ  dÃ²ng `console problems`. KhÃ´ng náº±m trong `APP_SHELL`.
 
 ## 3. ChÆ°a thá»­ trÃªn thiáº¿t bá»‹ tháº­t

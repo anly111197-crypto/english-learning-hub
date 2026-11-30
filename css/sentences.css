@@ -1,0 +1,56 @@
+/* "Câu hay": the quick-capture tab, the list page, the panel, the review row and the warm-up step. Tokens only. */
+
+.form-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm); }
+.form-two .field { margin-top: var(--space-md); }
+@media (max-width: 480px) { .form-two { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+
+/* ---- Warm-up header with 3 steps on a phone: the stepper must still fit ---- */
+@media (max-width: 480px) {
+  .wu-step { padding: 6px 4px; gap: 3px; min-width: 0; }
+  .wu-step .wu-step-icon { display: none; }
+}
+
+/* ---- Tabs shared by Từ vựng and Câu hay ---- */
+.vocab-tabs { margin-bottom: var(--space-md); }
+a.vocab-tab { text-decoration: none; }
+a.vocab-tab[aria-current="page"] { background: var(--navy-700); color: var(--surface); }
+
+/* ---- List ---- */
+.sent-list { display: flex; flex-direction: column; gap: var(--space-sm); }
+.sent-card {
+  display: flex; align-items: flex-start; gap: var(--space-xs); padding: var(--space-xs) var(--space-md) var(--space-sm) var(--space-xs);
+  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface);
+}
+.sent-main { flex: 1; min-width: 0; }
+.sent-text {
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  width: 100%; min-height: var(--tap-min); padding: 10px 0 0; border: 0; background: none; text-align: left;
+  font: inherit; color: var(--text); white-space: pre-line; cursor: pointer;
+}
+.sent-text:hover { color: var(--navy-900); text-decoration: underline; }
+.sent-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); margin-top: var(--space-xs); }
+.star-btn {
+  flex: none; width: var(--tap-min); height: var(--tap-min); border: 0; background: none; cursor: pointer;
+  font-size: 22px; line-height: 1; color: var(--text-muted);
+}
+.star-btn[aria-pressed="true"] { color: var(--teal-500); }
+.star-btn:hover { color: var(--navy-900); }
+
+/* ---- Panel ---- */
+.sent-panel { display: flex; flex-direction: column; gap: var(--space-md); }
+.sent-panel-top { display: flex; align-items: center; gap: var(--space-sm); }
+.sent-two { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: var(--space-sm); }
+.sent-two .field { margin-top: var(--space-md); }
+.sent-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-top: var(--space-md); }
+.sent-claude { padding: var(--space-md); border-radius: var(--radius-md); background: var(--bg); }
+.sent-h { margin-top: var(--space-md); font-size: var(--fs-label-lg); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
+.sent-h:first-child { margin-top: 0; }
+.sent-frame, .wu-frame { font-size: var(--fs-body-lg); font-weight: 600; color: var(--navy-900); }
+.frame-slot { padding: 0 4px; border-radius: var(--radius-sm); background: var(--teal-500); color: var(--navy-900); }
+.sent-phrases { display: flex; flex-direction: column; gap: var(--space-sm); }
+.sent-phrase { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+@media (max-width: 480px) { .sent-two { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+
+/* ---- "Hoàn thiện với Claude" row ---- */
+.enrich-sentence { margin: 0; padding: var(--space-sm) var(--space-md); border-left: 3px solid var(--teal-500); background: var(--bg); white-space: pre-line; }
+.enrich-phrases { display: flex; flex-direction: column; gap: var(--space-sm); }

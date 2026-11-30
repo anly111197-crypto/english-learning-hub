@@ -8,6 +8,7 @@ import { practiceNotebooksView } from "./views/practice-notebooks.js";
 import { aiWritingView, aiSpeakingView } from "./views/ai-studio.js";
 import { exerciseView } from "./views/exercise.js";
 import { vocabView } from "./views/vocab.js";
+import { sentencesView } from "./views/sentences.js";
 import { errorsView } from "./views/errors.js";
 import { warmupView } from "./views/warmup.js";
 import { initQuickCapture } from "./components/quick-capture.js";
@@ -22,6 +23,7 @@ const ROUTES = [
   { path: "/ai/writing",          key: "ai-writing",         nav: "ai",        title: "Writing & Speaking AI" },
   { path: "/ai/speaking",         key: "ai-speaking",        nav: "ai",        title: "Writing & Speaking AI" },
   { path: "/vocab",               key: "vocab",              nav: "vocab",     title: "Vocabulary Bank" },
+  { path: "/vocab/sentences",    key: "sentences",         nav: "vocab",     title: "Câu hay" },
   { path: "/errors",              key: "errors",             nav: "errors",    title: "Grammar Notebook" },
   { path: "/warmup",              key: "warmup",             nav: null,        title: "Khởi động 15'" },
 ];
@@ -33,6 +35,7 @@ const VIEWS = {
   "ai-writing": aiWritingView,
   "ai-speaking": aiSpeakingView,
   vocab: vocabView,
+  sentences: sentencesView,
   errors: errorsView,
   warmup: warmupView,
 };

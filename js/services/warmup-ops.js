@@ -2,18 +2,20 @@
 import { list, get, put } from "./repo.js";
 import { applyOutcome, isoDate, isDue } from "./leitner.js";
 import { applyErrorResult, pickErrorQueue } from "./warmup.js";
+import { pickSentences } from "./sentences.js";
+export { reviewSentence } from "./sentence-ops.js";
 export { setStatus as markErrorsFixed } from "./error-ops.js";
 
 export async function loadWarmupData() {
-  const [vocab, occurrences, errors] = await Promise.all([list("vocab"), list("occurrences"), list("errors")]);
-  return { vocab, occurrences, errors };
+  const [vocab, occurrences, errors, notes] = await Promise.all([list("vocab"), list("occurrences"), list("errors"), list("notes")]);
+  return { vocab, occurrences, errors, notes };
 }
 
-// "Đến hạn: N từ · M lỗi" (M = errors the warm-up would use, at most 5).
+// "Đến hạn: N từ · M lỗi · K câu" (M = errors the warm-up would use, at most 5; K = sentences, at most 2).
 export async function loadDueCounts() {
-  const { vocab, errors } = await loadWarmupData();
+  const { vocab, errors, notes } = await loadWarmupData();
   const today = isoDate();
-  return { words: vocab.filter((w) => isDue(w, today)).length, errors: pickErrorQueue(errors).length };
+  return { words: vocab.filter((w) => isDue(w, today)).length, errors: pickErrorQueue(errors).length, sentences: pickSentences(notes, today).length };
 }
 
 // Applies the answer to the card as it is stored now (not as it was when the session started).

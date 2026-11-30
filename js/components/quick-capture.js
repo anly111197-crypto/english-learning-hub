@@ -1,11 +1,14 @@
-// Quick capture (spec 5.4): FAB or key N opens a small form with two tabs, "Từ mới" and "Lỗi sai".
-// Everything works from the keyboard: type, Enter saves and closes; Tab moves on; Alt+1 / Alt+2 switch tabs.
+// Quick capture (spec 5.4): FAB or key N opens a small form with three tabs: "Từ mới", "Lỗi sai" and "Câu hay".
+// Everything works from the keyboard: type, Enter saves and closes (Shift+Enter is a line break); Tab moves on;
+// Alt+1 / Alt+2 / Alt+3 switch tabs.
 import { openModal } from "./modal.js";
 import { showToast } from "./toast.js";
 import { h, autoGrow } from "./dom.js";
 import { saveWord, saveError, countPending } from "../services/capture.js";
+import { saveSentence, loadTopicSuggestions } from "../services/sentence-ops.js";
+import { usageFromSource } from "../services/sentences.js";
 import { openEnrich } from "./enrich-modal.js";
-import { ERROR_TYPES, SKILL_LABELS, PART_OPTIONS, POS_OPTIONS } from "../services/taxonomy.js";
+import { ERROR_TYPES, SKILL_LABELS, PART_OPTIONS, POS_OPTIONS, SENTENCE_USAGE, SENTENCE_FUNCTIONS } from "../services/taxonomy.js";
 import { BOOKS, TESTS } from "../services/progress.js";
 import { loadPracticeData } from "../services/practice-store.js";
 import { nextTest } from "../services/next-test.js";
@@ -14,7 +17,8 @@ import { pickDefaultSource } from "../services/capture-source.js";
 // The previous save is remembered (also across reloads, for 3 hours) so a run of captures on the same
 // test needs the source set only once.
 const LAST_KEY = "lastCapture";
-const memory = { tab: "word", last: null }; // last = { source, at }
+const memory = { tab: "word", last: null, usage: "general" }; // last = { source, at }; usage = "Dùng cho" of the previous sentence
+const TABS = [["word", "Từ mới"], ["error", "Lỗi sai"], ["sentence", "Câu hay"]];
 
 function readLast() {
   try {
@@ -100,15 +104,17 @@ export async function openQuickCapture({ source, tab, exact = false, onClose } =
     // Keep skill and part from the previous save only when it was the same test.
     const same = base && last && last.book === base.book && last.test === base.test;
     const initial = exact ? base ?? null : base ? { ...base, skill: base.skill ?? (same ? last.skill : null), part: base.part ?? (same ? last.part : null) } : null;
-    buildForm(initial, tab ?? memory.tab, onClose);
+    const topics = await loadTopicSuggestions().catch(() => []);
+    buildForm(initial, tab ?? memory.tab, onClose, topics);
   } catch (err) {
     active = false;
     showToast(err.message || "Không mở được Ghi nhanh.", "error");
   }
 }
 
-function buildForm(initialSource, initialTab, onClose) {
-  const values = { word: "", context: "", wrong: "", right: "", type: "" };
+function buildForm(initialSource, initialTab, onClose, topics = []) {
+  const values = { word: "", context: "", wrong: "", right: "", type: "", sentence: "", usage: "", func: "", topic: "", myNote: "" };
+  let usageTouched = false;
   let tab = initialTab;
   let busy = false;
 
@@ -117,13 +123,14 @@ function buildForm(initialSource, initialTab, onClose) {
   const fields = h("div", { class: "form-fields" });
   const error = h("p", { class: "form-error", role: "alert", hidden: true });
 
-  const tabButtons = [["word", "Từ mới"], ["error", "Lỗi sai"]].map(([id, label], i) => h("button", {
+  const tabButtons = TABS.map(([id, label], i) => h("button", {
     type: "button", class: "seg-btn", role: "tab", dataset: { tab: id }, title: `Alt+${i + 1}`,
     onClick: () => setTab(id, false),
     onKeydown: (e) => {
       if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
         e.preventDefault();
-        setTab(id === "word" ? "error" : "word", true);
+        const at = TABS.findIndex(([t]) => t === id);
+        setTab(TABS[(at + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length][0], true);
       }
     },
   }, label));
@@ -150,6 +157,21 @@ function buildForm(initialSource, initialTab, onClose) {
       fields.replaceChildren(
         field("Từ hoặc collocation", word, "qc-word"),
         field("Câu ngữ cảnh (không bắt buộc)", textarea("qc-ctx", "context", "Câu bạn gặp từ này"), "qc-ctx"));
+    } else if (tab === "sentence") {
+      if (!values.usage) values.usage = usageFromSource(source.read()) ?? memory.usage;
+      const usage = h("select", { id: "qc-usage", class: "input" }, SENTENCE_USAGE.map((u) => option(u.value, u.label, values.usage === u.value)));
+      usage.addEventListener("change", () => { values.usage = usage.value; usageTouched = true; });
+      const func = h("select", { id: "qc-func", class: "input" }, option("", "Chưa chọn", values.func === ""), SENTENCE_FUNCTIONS.map((f) => option(f.value, f.label, values.func === f.value)));
+      func.addEventListener("change", () => { values.func = func.value; });
+      const topic = h("input", { id: "qc-topic", class: "input", type: "text", list: "qc-topics", autocomplete: "off", autocapitalize: "none", spellcheck: "false",
+        placeholder: "ví dụ: education", value: values.topic });
+      topic.addEventListener("input", () => { values.topic = topic.value; });
+      fields.replaceChildren(
+        field("Câu hay", textarea("qc-sentence", "sentence", "Câu mẫu bạn muốn dùng lại (Shift+Enter để xuống dòng)", { autofocus: true }), "qc-sentence"),
+        h("div", { class: "form-two" }, field("Dùng cho", usage, "qc-usage"), field("Chức năng (không bắt buộc)", func, "qc-func")),
+        field("Chủ đề (gõ tự do)", topic, "qc-topic"),
+        h("datalist", { id: "qc-topics" }, topics.map((t) => h("option", { value: t }))),
+        field("Ghi chú của tôi (không bắt buộc)", textarea("qc-mynote", "myNote", "Vì sao câu này hay, khi nào dùng"), "qc-mynote"));
     } else {
       const type = h("select", { id: "qc-type", class: "input" },
         option("", "Chưa rõ", values.type === ""),
@@ -190,6 +212,19 @@ function buildForm(initialSource, initialTab, onClose) {
         message = res.status === "created"
           ? `Đã lưu · ${n} mục chờ hoàn thiện`
           : `"${res.vocab.word}" đã có trong kho${res.contextAdded ? ", đã thêm ngữ cảnh" : ""} · ${n} mục chờ hoàn thiện`;
+      } else if (tab === "sentence") {
+        const res = await saveSentence({ text: values.sentence, usage: values.usage, func: values.func, topic: values.topic, myNote: values.myNote, source: src });
+        memory.usage = values.usage || memory.usage;
+        writeLast(src);
+        modal.close();
+        if (res.status === "duplicate") {
+          showToast("Câu này đã có trong Câu hay, không tạo thêm.", "ok", { label: "Xem câu", onClick: () => { location.hash = `#/vocab/sentences?id=${res.note.id}`; } });
+          return;
+        }
+        document.dispatchEvent(new CustomEvent("elh:data-changed"));
+        const n = await countPending();
+        showToast(`Đã lưu câu · ${n} mục chờ hoàn thiện`, "ok", { label: "Hoàn thiện với Claude", onClick: () => openEnrich("sentence") });
+        return;
       } else {
         const res = await saveError({ original: values.wrong, corrected: values.right, type: values.type, source: src });
         const n = await countPending();
@@ -232,12 +267,20 @@ function buildForm(initialSource, initialTab, onClose) {
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) {
         e.preventDefault();
         submit();
-      } else if (e.altKey && (e.key === "1" || e.key === "2")) {
+      } else if (e.altKey && (e.key === "1" || e.key === "2" || e.key === "3")) {
         e.preventDefault();
-        setTab(e.key === "1" ? "word" : "error", false);
+        setTab(TABS[Number(e.key) - 1][0], false);
       }
     },
   }, tabs, fields, source.node, error);
+
+  // "Dùng cho" follows the source (Speaking, Writing Task 1 / 2) until the learner chooses it themselves.
+  source.node.addEventListener("change", () => {
+    if (usageTouched || tab !== "sentence") return;
+    const suggested = usageFromSource(source.read());
+    const el = fields.querySelector("#qc-usage");
+    if (suggested && el) { el.value = suggested; values.usage = suggested; }
+  });
 
   const footerNode = h("div", { class: "modal-actions" },
     h("button", { type: "button", class: "btn btn-text", onClick: () => modal.close() }, "Hủy"),
