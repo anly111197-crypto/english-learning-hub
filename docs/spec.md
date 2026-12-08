@@ -404,5 +404,170 @@ Quy tắc chung: số, nút, tag dùng `white-space: nowrap`; tiêu đề thẻ 
 | 8d | Lịch học trên Dashboard (mục 5.1; store `settings`, DB 4, schema 3) | Đặt ngày thi + T2–T6 → thấy việc hôm nay, dải 7 ngày, cảnh báo nếu thiếu buổi; làm xong một bài thì hôm nay có ✓; đổi lịch trên máy này thì máy kia nhận qua Drive |
 | 8g | Câu hay (mục 5.4, 5.5, 5.7, 7.3): tab ghi nhanh thứ 3, tab `#/vocab/sentences` trong Vocabulary Bank, `sentence_enrich`, bước 3 của khởi động; dùng store `notes` (`kind: "sentence"`), không đổi schema 3 / DB 4 | Ghi 3 câu bằng bàn phím (1 trùng thì chỉ báo), hoàn thiện bằng JSON mẫu, lọc và ★, thêm cụm từ vào kho; khởi động có bước 3 khi có câu hoàn thiện, không có thì vẫn 15'; sao lưu → khôi phục còn nguyên; 1280px và 390px |
 | 9 | AI qua proxy (2b) | Không có key trong mã nguồn; chấm Task 2 < 60s |
+| P1a | Màn chọn phần IELTS/PTE khi vào app + nút đổi phần (11.2, `exam.js`, route `#/start`), `pte-taxonomy.js` (11.3), nhãn `exams` + `examsOf` + hợp nhãn khi gộp (11.4), nguồn PTE trong Ghi nhanh và `sourceLabel`/`sourceExam`, usage PTE của Câu hay. Mục nav PTE mở trang tạm "PTE Practice (sắp có)". Không đổi DB/schema | Mở app → thấy 2 nút IELTS/PTE, chọn PTE vào Dashboard; tải lại trang không hỏi lại, tab mới thì hỏi; ở phần PTE ghi 2 từ, 1 lỗi, 1 câu hay bằng bàn phím → bản ghi có `exams: ["pte"]` và nguồn "PTE · DI"; ghi lại một từ đã có ở IELTS → một thẻ, `exams` có cả hai; sao lưu → khôi phục còn nguyên; test node cho `examsOf`, hợp nhãn, `sourceLabel`, `sourceExam` |
+| P1b | Tách hiển thị theo phần (11.2, 11.4): Vocab, Lỗi, Câu hay (kèm "Hiện cả mục của phần kia", "Thêm vào phần này"), Khởi động 15', bài tập từ lỗi, Hoàn thiện với Claude, số liệu Dashboard; `sessions.exam` | Ở PTE chỉ thấy 4 mục vừa ghi (cộng từ dùng chung); khởi động ở PTE chỉ hỏi mục PTE; đổi về IELTS mọi thứ như trước; Dashboard IELTS số liệu không đổi so với trước P1; 1280px và 390px; test node cho `filterByExam` và chọn mục khởi động |
+| P2 | PTE Practice (11.5), Dashboard PTE (11.6) gồm lịch học PTE (`schedule-pte`, `pte-schedule.js`), store `pte_logs` + `pte_mocks`, DB 5, schema 4, `pte-stats.js` | Ghi 3 buổi luyện (2 dạng) + 1 mock → thẻ và Dashboard đúng số; cài lịch PTE (ngày thi + T2–T6) → thấy việc hôm nay, dải 7 ngày; lịch IELTS vẫn nguyên khi đổi công tắc; máy kia nhận qua Drive trong ≤ 1 phút; file backup cũ (schema 3) khôi phục được |
+| P3 | Màn luyện PTE (11.7), `pte_writing`, `pte_speaking` | Viết 1 WE thật + nói 1 DI thật (thu âm, tự dừng khi hết 40s) → sao chép prompt sang claude.ai → dán JSON → xem 3 tab, lưu lỗi và từ → thấy trong Grammar Notebook / Vocabulary Bank với nguồn PTE; JSON sai thì báo và không lưu gì |
 
 Mỗi bước: chạy thử trên Chrome desktop + Safari iOS, rồi mới sang bước sau.
+
+## 11. PTE Academic trong cùng app
+
+Ngày: 08/12/2026 (sửa: hai phần riêng biệt + màn chọn phần) · Trạng thái: **đã duyệt**. Khi mục này khác các mục cũ, mục này thắng cho phần PTE; phần IELTS giữ nguyên.
+
+### 11.1 Mục tiêu và nguyên tắc
+
+App có **hai phần riêng biệt, IELTS và PTE**, trong cùng một link, một IndexedDB, một file Drive (An chọn 08/12).
+
+- **Mỗi phần chỉ thấy dữ liệu của mình:** khi đang ở phần PTE, Vocabulary Bank, Grammar Notebook, Câu hay, Khởi động 15', Bài tập từ lỗi, Hoàn thiện với Claude, Dashboard và lịch học chỉ hiện mục của PTE; phần IELTS cũng vậy. Mọi chức năng (Ghi nhanh, Vocabulary Bank, Cài đặt lịch…) giữ nguyên cách dùng ở cả hai phần.
+- **Một kho, gắn nhãn phần:** dữ liệu vẫn nằm chung các store hiện có; mỗi từ, lỗi, câu hay có nhãn `exams` (11.4). Nhờ vậy vẫn sao lưu và đồng bộ một file, và một từ gặp ở cả hai kỳ thi chỉ có **một thẻ** (một hộp Leitner), hiện ở cả hai phần.
+- **Tách hẳn:** màn luyện đề (Cambridge Practice cho IELTS, **PTE Practice** cho PTE), Dashboard, lịch học, prompt chấm Writing/Speaking.
+- **Không chứa đề PTE.** Giống IELTS: app không lưu đề, audio, hình, đáp án của Pearson hay của trang luyện đề nào. Người học tự gõ/dán đề bài ngắn (chỉ lưu trên máy như 5.6) và tự nhập điểm mà nền tảng luyện đề trả về.
+- **Không chấm thay Pearson.** Điểm Claude đưa ra cho PTE luôn ghi "ước lượng"; phát âm và độ trôi chảy (Pronunciation, Oral Fluency) không chấm được từ văn bản, chỉ nhận xét khi có transcript và luôn ghi chú điều đó.
+- Giữ nguyên mọi luật trong `.agent/rules/elh-project.md` (không gamification, không số liệu bịa, sửa tối thiểu, nhãn "Claude", token màu…).
+
+### 11.2 Nút chọn phần
+
+- **Màn chọn phần khi vào app** (An yêu cầu 08/12): mỗi lần mở app (tab mới, mở từ màn hình chính, tải lại trang khi chưa chọn trong phiên này) hiện màn toàn trang "Hôm nay bạn luyện gì?" với **2 nút lớn: IELTS và PTE** (thẻ to, vùng bấm lớn, có dòng phụ ngắn: "Cambridge 10–19" / "PTE Academic"; phần chọn lần trước có viền nhấn, phím 1/2 chọn nhanh). Ẩn sidebar, tab đáy và FAB trên màn này. Chọn xong vào Dashboard của phần đó; nếu link mở app trỏ tới một route cụ thể (ví dụ `#/vocab?due=1`) thì vào route đó.
+- Đã chọn trong phiên thì không hỏi lại: cờ `elh.examChosen` ở **sessionStorage**. Route `#/start` mở lại màn này.
+- Đổi phần giữa chừng: nút **"Phần: IELTS ⇄"** (hoặc "Phần: PTE ⇄") ở đầu sidebar (desktop, iPad: dưới logo) và ở header trên iPhone, bấm là mở `#/start`. Chữ "PTE" hoặc "IELTS" cạnh tiêu đề mỗi màn để luôn biết đang ở phần nào.
+- Lưu **trên từng máy** ở localStorage `elh.exam` (`"ielts"` mặc định, hoặc `"pte"`). Không đồng bộ, không vào backup.
+- Chọn hoặc đổi phần phát sự kiện `elh:exam-changed` trên `document`; mọi view đang mở nghe sự kiện này và nạp lại (như `elh:data-changed`). Hàm `getExam()` / `setExam()` ở `js/services/exam.js`.
+- Ảnh hưởng của công tắc:
+  | Chỗ (sau khi chọn) | Phần IELTS | Phần PTE |
+  |---|---|---|
+  | Mục nav thứ 2 | Cambridge Practice `#/practice` | PTE Practice `#/pte` |
+  | Writing & Speaking AI | như hiện nay | tab PTE (P3) |
+  | Dashboard, lịch học | như hiện nay | Dashboard PTE, lịch PTE (11.6) |
+  | Ghi nhanh | nguồn Cam/Test/Kỹ năng/Phần, gắn `exams: ["ielts"]` | nguồn dạng câu PTE, gắn `exams: ["pte"]` |
+  | Vocabulary Bank, Grammar Notebook, Câu hay | chỉ mục có `"ielts"` | chỉ mục có `"pte"` |
+  | Khởi động 15', bài tập từ lỗi, Hoàn thiện với Claude | chỉ lấy mục của phần IELTS | chỉ lấy mục của phần PTE |
+- **Xem tất cả:** Vocabulary Bank, Grammar Notebook và Câu hay có công tắc nhỏ "Hiện cả mục của phần kia" (mặc định tắt, không nhớ khi đổi trang), để tra một từ đã lưu ở phần kia. Mục của phần kia có nhãn "IELTS"/"PTE" và nút **Thêm vào phần này** (thêm phần hiện tại vào `exams`).
+- Mở một route của phần kia bằng link (ví dụ `#/practice` khi đang ở PTE) thì tự chuyển sang phần đó và báo toast "Đã chuyển sang phần IELTS".
+- Tên hiển thị app: **giữ "IELTS 7.0"** cho tới khi An quyết định khác (câu hỏi mở 11.9). Không đổi định danh kỹ thuật (`elh`, `elh-data.json`).
+
+### 11.3 Danh mục 22 dạng câu PTE (`js/services/pte-taxonomy.js`, dữ liệu thuần)
+
+Mã ngắn là giá trị lưu trong dữ liệu. Thời gian theo bản đề 2025–2026 (nguồn tham khảo cuối mục; An đối chiếu lại với PTE Academic Test Taker Handbook của Pearson trước khi code P3).
+
+| Phần | Mã | Tên | Chuẩn bị | Trả lời | Chấm (tóm tắt) | Luyện trong app (P3) |
+|---|---|---|---|---|---|---|
+| Speaking & Writing | RA | Read Aloud | 30–40s | theo độ dài đoạn | Content, Pronunciation, Oral Fluency | ✓ thu âm |
+| | RS | Repeat Sentence | 0 | 15s | như trên | ✓ thu âm (tự nghe câu ở nền tảng khác) |
+| | DI | Describe Image | 25s | 40s | như trên | ✓ thu âm |
+| | RL | Retell Lecture | 10s | 40s | như trên | ✓ thu âm |
+| | ASQ | Answer Short Question | 0 | 10s | đúng/sai | chỉ ghi điểm |
+| | SGD | Summarize Group Discussion | 10s | 2 phút | Content, Pronunciation, Oral Fluency | ✓ thu âm |
+| | RTS | Respond to a Situation | 10s | 40s | như trên | ✓ thu âm |
+| | SWT | Summarize Written Text | — | 10 phút, 1 câu 5–75 từ | Content, Form, Grammar, Vocabulary | ✓ viết |
+| | WE | Write Essay | — | 20 phút, 200–300 từ | Content, Form, Development/Structure/Coherence, Grammar, General Linguistic Range, Vocabulary Range, Spelling | ✓ viết |
+| Reading | RFIB | Reading & Writing Fill in the Blanks (dropdown) | | | mỗi chỗ trống 1 điểm | chỉ ghi điểm |
+| | RMCM | Multiple Choice, Multiple Answers | | | +1 đúng, −1 sai, tối thiểu 0 | chỉ ghi điểm |
+| | ROP | Reorder Paragraphs | | | mỗi cặp liền kề đúng 1 điểm | chỉ ghi điểm |
+| | RFIBD | Reading Fill in the Blanks (kéo thả) | | | mỗi chỗ trống 1 điểm | chỉ ghi điểm |
+| | RMCS | Multiple Choice, Single Answer | | | 1/0 | chỉ ghi điểm |
+| Listening | SST | Summarize Spoken Text | — | 10 phút, 50–70 từ | Content, Form, Grammar, Vocabulary, Spelling | ✓ viết |
+| | LMCM | Multiple Choice, Multiple Answers | | | +1/−1 | chỉ ghi điểm |
+| | LFIB | Fill in the Blanks | | | mỗi từ 1 điểm | chỉ ghi điểm |
+| | HCS | Highlight Correct Summary | | | 1/0 | chỉ ghi điểm |
+| | LMCS | Multiple Choice, Single Answer | | | 1/0 | chỉ ghi điểm |
+| | SMW | Select Missing Word | | | 1/0 | chỉ ghi điểm |
+| | HIW | Highlight Incorrect Words | | | +1/−1 | chỉ ghi điểm |
+| | WFD | Write from Dictation | | 3–5s/câu nghe | mỗi từ 1 điểm | chỉ ghi điểm |
+
+Mỗi mục trong file: `{ code, part: "SW"|"R"|"L", name, nameVi?, prepSec, respondSec, wordMin?, wordMax?, drill: "speak"|"write"|null }`. Hàm `pteTaskLabel(code)`.
+
+### 11.4 Nhãn phần và nguồn PTE
+
+**Nhãn phần `exams`** trên `vocab`, `errors` và câu hay (`notes` có `kind: "sentence"`): mảng con của `["ielts", "pte"]`, không rỗng. Bản ghi cũ **không có `exams` được hiểu là `["ielts"]`** (hàm `examsOf(record)`), nên không cần chuyển đổi dữ liệu và **không tăng schema ở P1**.
+- Tạo mới (Ghi nhanh, khay lưu của Writing & Speaking AI, Câu hay): `exams = [phần đang chọn]`.
+- Trùng khoá (lemma+pos, signature, câu trùng) khi lưu hoặc khi gộp backup/Drive (`merge.js`, `vocab-merge.js`, `dedupe.js`): **hợp** hai mảng `exams`; box Leitner, số lần, contexts gộp như hiện nay.
+- "Thêm vào phần này": thêm phần hiện tại vào `exams`. Không có thao tác xoá khỏi một phần ở P1 (muốn bỏ thì xoá mục như cũ).
+- Lọc (Vocab, Lỗi, Câu hay, chọn mục cho Khởi động, bài tập, Hoàn thiện với Claude, số liệu Dashboard): `examsOf(r).includes(phần đang chọn)`, lọc trong bộ nhớ. Hàm thuần `filterByExam(records, exam)` có test.
+- `attempts`, `tests`, `submissions` IELTS không cần nhãn (đã là IELTS); `sessions` (khởi động) thêm `exam` để Dashboard mỗi phần đếm đúng buổi của mình (bản ghi cũ = ielts).
+
+**Nguồn PTE:** nguồn hiện nay `{ book, test, skill, part }`; nguồn PTE **`{ exam: "pte", task: "DI", ref: "" }`** (`ref` tuỳ chọn, chữ tự do ≤ 40 ký tự, ví dụ "APEUni #1234" hoặc "Mock 3"). Dùng trong `contexts[].source`, `occurrences.source`, `notes.source`.
+- `sourceLabel` (taxonomy.js) thêm nhánh PTE: dài "PTE · Describe Image · APEUni #1234", ngắn "PTE · DI". `sourceExam(source)` trả `"pte"` hoặc `"ielts"` (có `book` → ielts; không nguồn → null).
+- **Ghi nhanh** ở phần PTE: khối nguồn là select "Dạng câu" (22 dạng, nhóm theo 3 phần) + ô "Mã đề/ghi chú nguồn". Quy tắc tự điền 3 giờ của `pickDefaultSource` giữ nguyên, chỉ xét lần lưu cùng phần.
+- **Câu hay** ở phần PTE: `usage` dùng 4 giá trị PTE thay cho Task 1/Task 2/Speaking: `pte-di` (Describe Image), `pte-rl` (Retell Lecture / SGD / RTS), `pte-we` (Write Essay), `pte-sum` (SWT / SST), cộng "Chung". `usageFromSource` gợi ý theo dạng câu. Chức năng (9 loại) giữ nguyên.
+- Bộ lọc Cam/Test ở Vocab / Lỗi / Câu hay chỉ hiện ở phần IELTS; phần PTE thay bằng lọc "Dạng câu".
+
+### 11.5 Màn PTE Practice (`#/pte`, P2)
+
+Không có ma trận sách/test. Ba khối:
+
+1. **Lưới dạng câu** nhóm theo 3 phần. Mỗi thẻ: tên + mã, số lần luyện (đếm `pte_logs`), lần gần nhất (ngày, điểm), nút **Ghi buổi luyện** và (với dạng `drill` ≠ null, sau P3) nút **Luyện trong app**. Lọc: Tất cả / Chưa luyện / Điểm thấp (dưới mục tiêu).
+2. **Ghi buổi luyện** (modal, giống Nhập kết quả IELTS): dạng câu, ngày, số câu đã làm, điểm (tuỳ chọn, nhập theo nền tảng: `x/y` điểm thô **hoặc** phần trăm), phút, nguồn/ghi chú (`ref`). Ghi xong phát `elh:data-changed`.
+3. **Thi thử (mock)**: modal nhập Overall + Listening, Reading, Speaking, Writing (số nguyên 10–90), ngày, tên đề/nền tảng, ghi chú. Bảng các lần thi thử, mới nhất trước.
+
+Nút "+ Ghi nhanh cho dạng này" trên mỗi thẻ mở Ghi nhanh với nguồn PTE đã điền.
+
+#### Dữ liệu (P2: IndexedDB 5, `schemaVersion` backup 4)
+| Store | Trường chính | Index |
+|---|---|---|
+| `pte_logs` | task (mã 11.3), date, items (số câu), scoreRaw?, scoreMax?, scorePct?, durationMin?, ref, note, submissionId? | idx task, date |
+| `pte_mocks` | date, overall, L, R, S, W (10–90), ref, note | idx date |
+
+- Thêm 2 store vào `STORE_DEFS` (vào backup và Drive). Nâng `DB_VERSION` 4 → 5 theo cách của Bước 8d (chỉ tạo store còn thiếu, không đụng store có dữ liệu); `SCHEMA_VERSION` 3 → 4; file schema 1–3 vẫn đọc được (store thiếu coi như rỗng); app cũ gặp schema 4 báo "mới hơn app này" như hiện nay.
+- `settings` thêm key `pte` = `{ target: 65, examDate: "" }` (mục tiêu mặc định 65, chỉnh trong hộp "Cài đặt PTE"; đồng bộ qua Drive).
+- Hàm thuần `js/services/pte-stats.js`: số lần luyện mỗi dạng, điểm gần nhất, dạng yếu nhất (điểm % trung bình thấp nhất trong 5 lần gần nhất, cần ≥ 2 lần), xu hướng mock. Có test `node --test`.
+
+### 11.6 Dashboard của phần PTE (P2)
+
+- Hero: "Luyện tiếp: <dạng yếu nhất hoặc dạng lâu chưa luyện nhất>", nhãn "Đến hạn ôn: N từ · M lỗi" (chỉ mục của phần PTE), nút **Bắt đầu buổi luyện (khởi động 15 phút)** như IELTS.
+- 4 thẻ số: **Mock gần nhất** (overall + L/R/S/W, mục tiêu), **Đã luyện** (số dạng đã luyện /22, số buổi tuần này), **Từ vựng đã lưu** và **Lỗi cần khắc phục** (chỉ mục của phần PTE, 11.4).
+- Hoạt động gần đây: gộp `pte_logs`, `pte_mocks`, bài PTE trong `submissions`.
+- **Lịch học và nút Cài đặt lịch giữ nguyên ở cả hai chế độ** (An yêu cầu 08/12). Ở phần PTE:
+  - Nút "Cài đặt lịch" mở cùng hộp thoại, lưu ở `settings` key **`schedule-pte`** (lịch IELTS key `schedule` không bị đụng): ngày thi PTE, ngày học T2…CN, số phút mỗi buổi (tối thiểu 30, đã gồm 15' khởi động). Không có "kiểu buổi" và "thứ tự Cam".
+  - `buildPteSchedule` (hàm thuần, `js/services/pte-schedule.js`, có test): mỗi buổi = Khởi động 15' + các dạng câu chọn theo thứ tự: chưa luyện bao giờ → dạng yếu nhất (11.5) → luyện lâu nhất chưa quay lại; mỗi dạng 15', 20' cho WE. Không lưu lịch từng ngày, tính lại từ cài đặt và `pte_logs` mỗi lần mở Dashboard. Buổi bỏ lỡ không dồn.
+  - Thẻ "Hôm nay" (nút **Bắt đầu** mở thẻ dạng câu trên `#/pte`, sau P3 mở thẳng màn luyện), dải 7 ngày (✓ khi có `pte_logs` hoặc mock đúng ngày đó), dòng "Đã luyện x/22 dạng · còn y buổi đến ngày thi".
+- **Ghi nhanh và Vocabulary Bank giữ nguyên như hiện nay** ở cả hai chế độ; chỉ thêm nguồn PTE (11.4) và bộ lọc Kỳ thi.
+
+### 11.7 Luyện Speaking/Writing PTE và chấm với Claude (P3)
+
+#### Màn luyện (`#/pte/drill/:task`, toàn màn như 5.9)
+- Ô đề bài: người học gõ/dán (RA: đoạn văn; DI: mô tả ngắn hình hoặc đính kèm ảnh khi dán prompt vào Claude; RL/SGD: ghi chú ý chính đã nghe; RTS: tình huống; SWT: đoạn văn; WE: đề). Chỉ lưu trên máy trong `submissions`.
+- **Speaking (RA, RS, DI, RL, SGD, RTS):** đồng hồ theo 11.3: đếm ngược chuẩn bị (không thu, có "Bỏ qua chuẩn bị") → **tự bắt đầu thu** và đếm ngược thời gian trả lời → **tự dừng khi hết giờ** (khác IELTS Part 2: PTE cắt micro khi hết giờ). Dùng lại `recorder-ui.js`, `recorder.js`, store `recordings` (giới hạn 20 bản giữ nguyên) và chuyển giọng nói thành chữ.
+- **Writing (SWT, WE, SST):** đếm từ; cảnh báo theo giới hạn (SWT: phải là **một câu** 5–75 từ, cảnh báo khi có hơn một dấu kết câu; WE 200–300; SST 50–70); đồng hồ 10/20/10 phút, hết giờ thì khoá ô viết (tăng giới hạn thì mở lại), như 5.9.
+- Xong → `submissions` với `kind: "writing"|"speaking"`, `exam: "pte"`, `source: { exam: "pte", task, ref }`, `taskType: <mã>`; tạo một `pte_logs` (items 1) trỏ `submissionId`.
+
+#### Hợp đồng JSON (thêm vào 7.3)
+Hai tác vụ mới: `pte_writing` (SWT, WE, SST) và `pte_speaking` (RA, RS, DI, RL, SGD, RTS). Khung giống tác vụ phân tích 8b, khác ở `scores`:
+```json
+{
+  "schemaVersion": 1, "task": "pte_writing", "taskCode": "WE",
+  "scores": { "estimate": 62,
+    "traits": [ { "key": "content", "score": 2, "max": 3, "feedbackVi": "..." },
+                { "key": "form", "score": 2, "max": 2, "feedbackVi": "..." } ] },
+  "errors": [ ...giống 8b: original, corrected, type, signature, explanationVi, correctExample, severity ],
+  "minimalCorrectedText": "...",
+  "improvedText": "...",
+  "vocabularySuggestions": [ ...giống 8b ],
+  "templateTips": ["(tuỳ chọn) câu khung hữu ích cho dạng này"]
+}
+```
+- `traits[].key` thuộc danh sách của dạng câu (11.3, dạng slug: content, form, grammar, vocabulary, spelling, development, linguistic-range, pronunciation, fluency). `max` do **app gửi trong prompt** theo bảng điểm trait của Pearson (An xác nhận bảng này trước khi code P3); app kiểm tra `0 ≤ score ≤ max` và từ chối JSON sai như 8b.
+- `estimate`: số nguyên 10–90, luôn hiện nhãn "Ước lượng của Claude, không phải điểm Pearson".
+- `pte_speaking`: dán transcript; prompt dặn pronunciation/fluency chỉ ước lượng từ dấu hiệu trong transcript (từ lặp, ngập ngừng nếu có ghi), màn luôn ghi chú điều đó (như Speaking IELTS).
+- Tab xem kết quả: **Bài gốc có highlight / So sánh gốc–sửa / Bản nâng cấp** (`improvedText`, tên tab PTE thay cho "Bản Band 7.0+"). Khay lỗi và từ, chống trùng, lưu vào Grammar Notebook / Vocabulary Bank **dùng lại nguyên** code 8b, nguồn là nguồn PTE. `templateTips` có nút "Lưu vào Câu hay" (usage theo 11.4).
+- Lưu kết quả: submission `analyzed`, `scores` lưu kèm; `pte_logs` của bài đó nhận `scorePct = estimate` **chỉ khi** người học bấm "Ghi điểm ước lượng" (mặc định không, để không lẫn với điểm của nền tảng).
+- Không ghi gì vào ma trận Cambridge.
+
+### 11.8 Lộ trình PTE (thêm vào mục 10)
+
+| Bước | Nội dung | Xong khi |
+|---|---|---|
+| P1a | Màn chọn phần IELTS/PTE khi vào app + nút đổi phần (11.2, `exam.js`, route `#/start`), `pte-taxonomy.js` (11.3), nhãn `exams` + `examsOf` + hợp nhãn khi gộp (11.4), nguồn PTE trong Ghi nhanh và `sourceLabel`/`sourceExam`, usage PTE của Câu hay. Mục nav PTE mở trang tạm "PTE Practice (sắp có)". Không đổi DB/schema | Mở app → thấy 2 nút IELTS/PTE, chọn PTE vào Dashboard; tải lại trang không hỏi lại, tab mới thì hỏi; ở phần PTE ghi 2 từ, 1 lỗi, 1 câu hay bằng bàn phím → bản ghi có `exams: ["pte"]` và nguồn "PTE · DI"; ghi lại một từ đã có ở IELTS → một thẻ, `exams` có cả hai; sao lưu → khôi phục còn nguyên; test node cho `examsOf`, hợp nhãn, `sourceLabel`, `sourceExam` |
+| P1b | Tách hiển thị theo phần (11.2, 11.4): Vocab, Lỗi, Câu hay (kèm "Hiện cả mục của phần kia", "Thêm vào phần này"), Khởi động 15', bài tập từ lỗi, Hoàn thiện với Claude, số liệu Dashboard; `sessions.exam` | Ở PTE chỉ thấy 4 mục vừa ghi (cộng từ dùng chung); khởi động ở PTE chỉ hỏi mục PTE; đổi về IELTS mọi thứ như trước; Dashboard IELTS số liệu không đổi so với trước P1; 1280px và 390px; test node cho `filterByExam` và chọn mục khởi động |
+| P2 | PTE Practice (11.5), Dashboard PTE (11.6) gồm lịch học PTE (`schedule-pte`, `pte-schedule.js`), store `pte_logs` + `pte_mocks`, DB 5, schema 4, `pte-stats.js` | Ghi 3 buổi luyện (2 dạng) + 1 mock → thẻ và Dashboard đúng số; cài lịch PTE (ngày thi + T2–T6) → thấy việc hôm nay, dải 7 ngày; lịch IELTS vẫn nguyên khi đổi công tắc; máy kia nhận qua Drive trong ≤ 1 phút; file backup cũ (schema 3) khôi phục được |
+| P3 | Màn luyện PTE (11.7), `pte_writing`, `pte_speaking` | Viết 1 WE thật + nói 1 DI thật (thu âm, tự dừng khi hết 40s) → sao chép prompt sang claude.ai → dán JSON → xem 3 tab, lưu lỗi và từ → thấy trong Grammar Notebook / Vocabulary Bank với nguồn PTE; JSON sai thì báo và không lưu gì |
+
+Mỗi bước một commit, chạy thử Chrome desktop + Safari iOS như các bước trước.
+
+### 11.9 Câu hỏi mở (An trả lời trước P2/P3, không chặn P1)
+
+1. Mục tiêu PTE (mặc định để 65) và ngày thi dự kiến?
+2. An luyện PTE ở đâu (APEUni, Pearson Practice Test chính thức, nền tảng khác)? Để ô "Mã đề/nguồn" và cách nhập điểm khớp với điểm nền tảng đó trả.
+3. Có đổi tên hiển thị app (ví dụ "IELTS · PTE") không, hay giữ "IELTS 7.0"?
+
+Nguồn tham khảo thời gian và cách chấm: [PTE Mocks: 22 dạng câu, thời gian](https://ptemocks.com/blog/pte-exam-pattern), [Pearson: các thay đổi của PTE](https://www.pearsonpte.com/articles/pte-academic-changes). Đây là nguồn tham khảo bên thứ ba; khi code P3 phải đối chiếu với tài liệu chính thức của Pearson.
