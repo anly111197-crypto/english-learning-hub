@@ -183,7 +183,7 @@ test("the plan follows the queue: with Writing lowest, today's session is Summar
   // without a mock it is the P2 plan
   const plain = buildPteSchedule({ settings, logs: [], mocks: [], today: "2026-12-09" });
   assert.deepEqual(plain.todaySession.items.map((i) => i.task), ["RA", "RS", "DI"]);
-  // a mock written TODAY changes the queue only through the logs before today: today's session still stands still when a log is added
+  // a log written today only ticks its type off
   const done = buildPteSchedule({ settings, logs: [log("SWT", "2026-12-09")], mocks: [mock("2026-12-05", { L: 70, R: 60, S: 80, W: 55 })], today: "2026-12-09" });
   assert.deepEqual(done.todaySession.items.map((i) => [i.task, i.done]), [["SWT", true], ["WE", false]]);
 });
@@ -228,4 +228,17 @@ test("the sentence bank is 'Template & câu hay' in the PTE part and 'Câu hay' 
   assert.equal(sentenceSectionName("pte"), "Template & câu hay");
   assert.equal(sentenceSectionName("ielts"), "Câu hay");
   assert.equal(sentenceSectionName(undefined), "Câu hay");
+});
+
+test("today's session stands still when a mock test is written today; a mock of an earlier day does change it", () => {
+  const settings = { target: 65, examDate: "", days: [1, 2, 3, 4, 5], minutes: 60 };
+  const today = "2026-12-09";
+  const items = (mocks) => buildPteSchedule({ settings, logs: [], mocks, today }).todaySession.items.map((i) => i.task);
+  assert.deepEqual(items([]), ["RA", "RS", "DI"]);
+  assert.deepEqual(items([mock(today, { L: 70, R: 60, S: 80, W: 55 })]), ["RA", "RS", "DI"]); // a mock of today: the plan did not move
+  assert.deepEqual(items([mock("2026-12-08", { L: 70, R: 60, S: 80, W: 55 })]), ["SWT", "WE"]); // yesterday's mock: Writing first
+  // the older mock decides while a newer one is only from today
+  assert.deepEqual(items([mock("2026-12-08", { L: 70, R: 60, S: 80, W: 55 }), mock(today, { L: 50, R: 70, S: 70, W: 70 })]), ["SWT", "WE"]);
+  // the hero ("Luyện tiếp") is not the fixed plan: it uses every mock
+  assert.equal(ptePart({ logs: [], mocks: [mock(today, { L: 50, R: 70, S: 70, W: 70 })], today }).hero.skill, "L");
 });

@@ -121,7 +121,8 @@ export function buildPteSchedule({ settings: rawSettings, logs = [], mocks = [],
   const last = settings.examDate ? addDays(settings.examDate, -1) : null; // the exam day itself is not a study day
   const inRange = (iso) => iso >= today && (last === null || iso <= last);
 
-  const queue = priorityQueue(liveLogs.filter((l) => dayOf(l) < today), liveMocks);
+  // Like the logs, only the mock tests dated BEFORE today decide the queue: a mock written today must not move today's session.
+  const queue = priorityQueue(liveLogs.filter((l) => dayOf(l) < today), liveMocks.filter((m) => dayOf(m) < today));
 
   // Sessions of the study days from today until the end of this week, and one more to find "the next one".
   const monday = mondayOf(today);
