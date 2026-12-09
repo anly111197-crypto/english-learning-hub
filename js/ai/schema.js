@@ -1,9 +1,10 @@
 // Shared contract with Claude (spec 7.3): task names, limits and the checks on what comes back.
 // Pure (no DOM, no IndexedDB, no network). The same checks serve copy/paste mode now and the API mode in step 9.
 import { ERROR_TYPES, SENTENCE_FUNCTION_VALUES } from "../services/taxonomy.js";
+import { PTE_TRAITS, PTE_ANALYSIS_TASKS, claudeTaskOf } from "../services/pte-writing.js";
 
 export const AI_SCHEMA_VERSION = 1;
-export const TASKS = ["writing_task1", "writing_task2", "speaking", "vocab_enrich", "error_enrich", "exercise_generate", "exercise_grade", "sentence_enrich"];
+export const TASKS = ["writing_task1", "writing_task2", "speaking", "vocab_enrich", "error_enrich", "exercise_generate", "exercise_grade", "sentence_enrich", "pte_writing", "pte_speaking"];
 export const MAX_ENRICH_BATCH = 20;
 export const POS_VALUES = ["noun", "verb", "adjective", "adverb", "phrase", "other"];
 export const MAX_SENTENCE_PHRASES = 2;
@@ -313,6 +314,98 @@ export function parseAnalysisResult(task, pasted) {
   }
   return { task, bands, criteriaFeedbackVi, errors, minimalCorrectedText, band7Text, vocabularySuggestions, dataAccuracyChecked };
 }
+// ---- PTE written answers and transcripts (step P3, spec 11.7 and 11.10) ----
+// The practice site (APEUni) already gave the score, so Claude gives NO score: `traits` only carry a Vietnamese comment per
+// criterion. A missing criterion is a warning (the answer can still be saved), a criterion this question type does not have is
+// ignored. Everything else is checked like the Writing & Speaking answer of step 8b; a mistake in it saves nothing.
+
+export const MAX_TEMPLATE_TIPS = 3;
+
+// task: "pte_writing" | "pte_speaking"; taskCode: the question type that was sent ("WE", "DI", ...).
+// Returns { task, taskCode, traits: [{ key, feedbackVi }], errors, minimalCorrectedText, improvedText, vocabularySuggestions,
+// templateTips, warnings }. Throws AiFormatError (Vietnamese) and the caller saves nothing.
+export function parsePteResult(task, pasted, taskCode) {
+  if (!["pte_writing", "pte_speaking"].includes(task) || !PTE_ANALYSIS_TASKS.includes(taskCode) || claudeTaskOf(taskCode) !== task) {
+    throw new AiFormatError(`Tác vụ "${task}" không dùng cho dạng câu "${taskCode}".`);
+  }
+  const json = extractJson(pasted);
+  if (json.schemaVersion !== undefined && json.schemaVersion !== AI_SCHEMA_VERSION) {
+    throw new AiFormatError(`schemaVersion ${json.schemaVersion} không đúng (cần ${AI_SCHEMA_VERSION}).`);
+  }
+  if (json.task !== task) {
+    throw new AiFormatError(`JSON này là của tác vụ "${json.task ?? "không rõ"}", không phải "${task}". Có thể bạn đã dán nhầm câu trả lời hoặc chọn sai dạng câu. Không có gì được lưu.`);
+  }
+  const problems = [];
+  const warnings = [];
+  if (json.taskCode !== undefined && text(json.taskCode) !== taskCode) {
+    problems.push(`taskCode "${text(json.taskCode)}" khác dạng câu đã chọn "${taskCode}"`);
+  }
+
+  const wanted = PTE_TRAITS[taskCode] ?? [];
+  const traits = [];
+  if (json.traits !== undefined && !Array.isArray(json.traits)) {
+    problems.push('"traits" phải là một danh sách');
+  } else {
+    for (const raw of json.traits ?? []) {
+      if (!isObject(raw)) continue;
+      const key = text(raw.key).toLowerCase();
+      if (!wanted.includes(key) || traits.some((t) => t.key === key)) continue; // a criterion of another type, or twice: ignored
+      const feedbackVi = text(raw.feedbackVi);
+      if (feedbackVi) traits.push({ key, feedbackVi });
+    }
+    const missing = wanted.filter((k) => !traits.some((t) => t.key === k));
+    if (missing.length) warnings.push(`Claude chưa nhận xét tiêu chí: ${missing.join(", ")}. Bạn vẫn lưu được kết quả.`);
+  }
+
+  const errors = [];
+  if (!Array.isArray(json.errors)) {
+    problems.push('"errors" phải là một danh sách (có thể rỗng)');
+  } else {
+    json.errors.forEach((raw, i) => {
+      if (!isObject(raw)) { problems.push(`Lỗi ${i + 1} không phải một đối tượng`); return; }
+      const res = checkError(raw);
+      if (res.problems) problems.push(`Lỗi ${i + 1}: ${res.problems.join("; ")}`);
+      else errors.push(res.item);
+    });
+  }
+
+  const minimalCorrectedText = typeof json.minimalCorrectedText === "string" ? json.minimalCorrectedText.trim() : "";
+  if (!minimalCorrectedText) problems.push("thiếu minimalCorrectedText");
+  const improvedText = typeof json.improvedText === "string" ? json.improvedText.trim() : "";
+  if (!improvedText) problems.push("thiếu improvedText");
+
+  const vocabularySuggestions = [];
+  if (json.vocabularySuggestions !== undefined && !Array.isArray(json.vocabularySuggestions)) {
+    problems.push('"vocabularySuggestions" phải là một danh sách');
+  } else {
+    (json.vocabularySuggestions ?? []).forEach((raw, i) => {
+      if (!isObject(raw)) { problems.push(`Từ gợi ý ${i + 1} không phải một đối tượng`); return; }
+      const res = checkSuggestion(raw);
+      if (res.problems) problems.push(`Từ gợi ý ${i + 1}: ${res.problems.join("; ")}`);
+      else vocabularySuggestions.push(res.item);
+    });
+  }
+
+  let templateTips = [];
+  if (json.templateTips !== undefined && !Array.isArray(json.templateTips)) {
+    problems.push('"templateTips" phải là một danh sách các câu');
+  } else {
+    const seen = new Set();
+    for (const tip of json.templateTips ?? []) {
+      const t = typeof tip === "string" ? tip.trim() : "";
+      if (t && !seen.has(t.toLowerCase())) { seen.add(t.toLowerCase()); templateTips.push(t); }
+    }
+    templateTips = templateTips.slice(0, MAX_TEMPLATE_TIPS); // more than 3: the first 3 are kept
+  }
+
+  if (problems.length) {
+    const shown = problems.slice(0, MAX_PROBLEMS_SHOWN).map((p) => `${p}.`).join(" ");
+    const more = problems.length > MAX_PROBLEMS_SHOWN ? ` (và ${problems.length - MAX_PROBLEMS_SHOWN} lỗi nữa)` : "";
+    throw new AiFormatError(`${shown}${more} Không có gì được lưu.`);
+  }
+  return { task, taskCode, traits, errors, minimalCorrectedText, improvedText, vocabularySuggestions, templateTips, warnings };
+}
+
 // ---- Exercises from mistakes (step 8c, spec 5.8 and 7.3) ----
 
 export const EXERCISE_KINDS = ["fill", "correct", "choose", "rewrite"];

@@ -43,21 +43,12 @@ const tidy = (v, max) => String(v ?? "").trim().replace(/\s+/g, " ").slice(0, ma
 
 // ---- Checking what a form sends ----
 
-// Returns { ok, errors: [{ field, message }], log }. Nothing is saved when it is not ok.
-export function validateLog(input, today) {
+// The score part of a form, shared by the practice log and the APEUni score of a written answer (step P3): raw + max (the app
+// computes the %), or just a %; raw and max win when both ways are filled in. Returns { errors, score: { scoreRaw, scoreMax, scorePct } }
+// with nulls when there is no score.
+export function validateScore(input) {
   const i = input ?? {};
   const errors = [];
-  const task = String(i.task ?? "").trim();
-  if (!PTE_CODES.includes(task)) errors.push({ field: "task", message: "Chọn dạng câu." });
-
-  const date = String(i.date ?? "").trim();
-  if (!isIsoDate(date)) errors.push({ field: "date", message: "Ngày không hợp lệ." });
-  else if (date > today) errors.push({ field: "date", message: "Ngày luyện không được ở tương lai." });
-
-  const itemsNum = toNumber(i.items);
-  if (!Number.isInteger(itemsNum) || itemsNum < 1 || itemsNum > 999) errors.push({ field: "items", message: "Số câu đã làm phải là số nguyên từ 1 đến 999." });
-
-  // Score: raw + max (the app computes the %), or just a %. Raw and max win when both ways are filled in.
   const raw = toNumber(i.scoreRaw);
   const max = toNumber(i.scoreMax);
   const pct = toNumber(i.scorePct);
@@ -78,6 +69,26 @@ export function validateLog(input, today) {
     if (!Number.isFinite(pct) || pct < 0 || pct > 100) errors.push({ field: "scorePct", message: "Phần trăm phải là số từ 0 đến 100." });
     else scorePct = Math.round(pct * 10) / 10;
   }
+  return { errors, score: { scoreRaw, scoreMax, scorePct } };
+}
+
+// Returns { ok, errors: [{ field, message }], log }. Nothing is saved when it is not ok.
+export function validateLog(input, today) {
+  const i = input ?? {};
+  const errors = [];
+  const task = String(i.task ?? "").trim();
+  if (!PTE_CODES.includes(task)) errors.push({ field: "task", message: "Chọn dạng câu." });
+
+  const date = String(i.date ?? "").trim();
+  if (!isIsoDate(date)) errors.push({ field: "date", message: "Ngày không hợp lệ." });
+  else if (date > today) errors.push({ field: "date", message: "Ngày luyện không được ở tương lai." });
+
+  const itemsNum = toNumber(i.items);
+  if (!Number.isInteger(itemsNum) || itemsNum < 1 || itemsNum > 999) errors.push({ field: "items", message: "Số câu đã làm phải là số nguyên từ 1 đến 999." });
+
+  const { errors: scoreErrors, score } = validateScore(i);
+  errors.push(...scoreErrors);
+  const { scoreRaw, scoreMax, scorePct } = score;
 
   const dur = toNumber(i.durationMin);
   let durationMin = null;

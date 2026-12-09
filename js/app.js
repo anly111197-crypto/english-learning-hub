@@ -11,6 +11,7 @@ import { practiceView } from "./views/practice.js";
 import { practiceRunView } from "./views/practice-run.js";
 import { practiceNotebooksView } from "./views/practice-notebooks.js";
 import { aiWritingView, aiSpeakingView } from "./views/ai-studio.js";
+import { aiPteView } from "./views/ai-pte.js";
 import { exerciseView } from "./views/exercise.js";
 import { vocabView } from "./views/vocab.js";
 import { sentencesView } from "./views/sentences.js";
@@ -27,6 +28,7 @@ const ROUTES = [
   { path: "/practice/notebooks",  key: "practice-notebooks", nav: "practice",  title: "Cambridge Practice · Notebook & tài liệu" },
   { path: "/ai/writing",          key: "ai-writing",         nav: "ai",        title: "Writing & Speaking AI" },
   { path: "/ai/speaking",         key: "ai-speaking",        nav: "ai",        title: "Writing & Speaking AI" },
+  { path: "/ai/pte",              key: "ai-pte",             nav: "ai",        title: "Writing & Speaking AI · PTE" },
   { path: "/vocab",               key: "vocab",              nav: "vocab",     title: "Vocabulary Bank" },
   { path: "/vocab/sentences",    key: "sentences",         nav: "vocab",     title: () => sentenceSectionName(getExam()) },
   { path: "/errors",              key: "errors",             nav: "errors",    title: "Grammar Notebook" },
@@ -41,6 +43,7 @@ const VIEWS = {
   "practice-notebooks": practiceNotebooksView,
   "ai-writing": aiWritingView,
   "ai-speaking": aiSpeakingView,
+  "ai-pte": aiPteView,
   vocab: vocabView,
   sentences: sentencesView,
   errors: errorsView,
@@ -93,6 +96,9 @@ function applyExam() {
   for (const t of document.querySelectorAll(".vocab-tab[data-tab=sentences]")) t.textContent = sentenceSectionName(exam);
   const sub = document.querySelector(".nav-brand-sub");
   if (sub) sub.textContent = exam === "pte" ? "PTE Academic" : "Cambridge IELTS 10–19";
+  // In the PTE part the AI item opens the PTE tab straight away (the IELTS Writing / Speaking tabs belong to the IELTS part).
+  const ai = document.querySelector('[data-nav="ai"]');
+  if (ai) ai.setAttribute("href", exam === "pte" ? "#/ai/pte" : "#/ai/writing");
   const link = document.querySelector('[data-nav="practice"]');
   if (link) {
     const pte = exam === "pte";

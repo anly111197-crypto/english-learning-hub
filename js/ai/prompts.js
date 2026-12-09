@@ -2,6 +2,8 @@
 // Only what the learner typed goes in (words, their own context sentences, wrong sentences, existing signatures):
 // no book/test names, no learning progress.
 import { errorTypesFor, SENTENCE_FUNCTIONS, SENTENCE_USAGE } from "../services/taxonomy.js";
+import { pteTask } from "../services/pte-taxonomy.js";
+import { PTE_TRAITS, claudeTaskOf, limitRuleText, kindOfTask } from "../services/pte-writing.js";
 import { AI_SCHEMA_VERSION, POS_VALUES, MAX_ENRICH_BATCH, CRITERIA, CRITERIA_LABELS, ANALYSIS_TASKS, ITEMS_PER_ERROR, MAX_EXERCISE_ERRORS, MAX_SENTENCE_PHRASES } from "./schema.js";
 
 const MAX_SIGNATURES = 200;
@@ -208,6 +210,79 @@ export function buildAnalysisPrompt(task, input) {
   lines.push(`Learner's ${unit} (${Number(input.wordCount) || 0} words), between the markers:`, "<<<BEGIN>>>", String(input.text).trim(), "<<<END>>>");
   return lines.join("\n");
 }
+// ---- PTE written answers and transcripts (step P3, spec 11.10) ----
+
+// input: { taskCode ("WE", "SWT", "SST", "DI", "RL", "SGD", "RTS"), questionText, text, wordCount, apeuniPct?, signatures }.
+// Only what the learner typed goes in (the type, the question they typed, their answer, the score of the practice site if they
+// entered one, the signatures already used): no reference to the practice site, no progress. Claude gives NO score.
+export function buildPtePrompt(input) {
+  const code = input?.taskCode;
+  const task = claudeTaskOf(code);
+  if (!task) throw new Error(`Dạng câu "${code}" chưa hỗ trợ.`);
+  if (!String(input.text ?? "").trim()) throw new Error("Chưa có nội dung để gửi Claude.");
+  const info = pteTask(code);
+  const traits = PTE_TRAITS[code];
+  const isSpeaking = kindOfTask(code) === "speaking";
+  const unit = isSpeaking ? "transcript" : "answer";
+  const known = [...new Set((input.signatures ?? []).map((s) => String(s).trim()).filter(Boolean))].slice(0, MAX_SIGNATURES);
+  const rule = limitRuleText(code);
+
+  const lines = [
+    "You are an experienced PTE Academic teacher helping a Vietnamese learner.",
+    "Reply with ONE JSON object and nothing else: no greeting, no explanation outside the JSON. A ```json code block is fine.",
+    "Write all explanations and feedback in Vietnamese; keep English terms in English.",
+    "",
+    `TASK ${task}: give feedback on this ${unit} for the PTE Academic question type "${info.name}" (${code}).`,
+    "The learner practised on a practice website that has ALREADY graded it. Do NOT give any score, band or estimate, and do not predict one.",
+    ...(Number.isFinite(input.apeuniPct) ? [`For your information only (do not comment on it): the practice website gave this ${unit} ${input.apeuniPct}%.`] : []),
+    ...(rule ? [`Length rule of ${code}: ${rule}. Keep "improvedText" inside it.`] : []),
+    "",
+    `Give "traits": one object { "key", "feedbackVi" } for each of ${traits.join(", ")}: one or two short Vietnamese sentences on what is good and what to fix. No numbers.`,
+    "",
+    `Give "errors": the real mistakes in the learner's ${unit}, one object each:`,
+    '- "original": the wrong words copied EXACTLY (character for character) from the learner\'s text. Keep it short: only the wrong phrase or sentence part.',
+    '- "corrected": the MINIMAL correction of that phrase: fix only the mistake, keep the learner\'s meaning and words. Do not upgrade the style here.',
+    `- "type": one of ${errorTypesFor("pte").map((t) => t.slug).join(", ")}.`,
+    '- "signature": "<type>:<rule>" in lowercase kebab-case, e.g. "articles:zero-article-uncountable". The part before the colon must equal "type".',
+    "    Choose a signature from the EXISTING list below whenever one describes the same rule. Create a new one only when none matches.",
+    '- "explanationVi": a short Vietnamese explanation. "correctExample": one different short English sentence using the rule correctly.',
+    '- "severity": "high" (blocks understanding or a repeated basic error), "medium", or "low" (small slip).',
+    '- "start" and "end" (optional): 0-based character offsets of "original" in the learner\'s text, end exclusive. Leave them out if you are not sure.',
+    'If the same signature occurs many times, list it at most 2 times in "errors" (the clearest examples).',
+    "",
+    `"minimalCorrectedText": the learner's whole ${unit} with ONLY the mistakes fixed: same words, same ideas, same order.`,
+    `"improvedText": a separate, better version of the whole ${unit} that keeps the learner's ideas. This is where better wording belongs.`,
+    '"vocabularySuggestions" (optional): 3 to 6 words or collocations worth learning for this topic, each with "word", "lemma", "pos" (' +
+      `${POS_VALUES.join(", ")}), "ipa", "meaningVi", "collocations" (array), "example" (one short sentence you write).`,
+    `"templateTips" (optional): at most 3 reusable template sentences or frames for ${code} with placeholders such as X and Y, written by you (do not copy them from any website or book).`,
+    "Do not invent sources and do not present any text as an official model answer.",
+  ];
+  if (isSpeaking) {
+    lines.push(
+      "",
+      "SPEECH: you cannot hear the learner, you only read a transcript made by speech recognition. Do NOT judge pronunciation, accent or fluency.",
+      "Judge only the content, the structure and templates, the grammar and the vocabulary. Spoken English is less formal: do not mark normal contractions or discourse markers as errors.",
+      ...(code === "DI" ? ["Describe Image: you cannot see the image unless the learner attaches it, so judge how the description is organised and worded, not whether it matches the image."] : []));
+  }
+
+  const example = {
+    schemaVersion: AI_SCHEMA_VERSION,
+    task,
+    taskCode: code,
+    traits: traits.map((k) => ({ key: k, feedbackVi: "..." })),
+    errors: [{ original: "the technology has changed", corrected: "technology has changed", type: "articles", signature: "articles:zero-article-uncountable", explanationVi: "...", correctExample: "...", severity: "medium" }],
+    minimalCorrectedText: "...",
+    improvedText: "...",
+    vocabularySuggestions: [{ word: "mitigate", lemma: "mitigate", pos: "verb", ipa: "/ˈmɪtɪɡeɪt/", meaningVi: "...", collocations: ["mitigate the impact"], example: "..." }],
+    templateTips: ["While X, it is undeniable that Y."],
+  };
+  lines.push("", `Existing signatures (${known.length}):`, json(known), "", "Answer format:", json(example), "");
+  lines.push(`Question type: ${info.name} (${code})`);
+  lines.push(`Question or text given to the learner:\n${String(input.questionText ?? "").trim() || "(not provided)"}`);
+  lines.push(`Learner's ${unit} (${Number(input.wordCount) || 0} words), between the markers:`, "<<<BEGIN>>>", String(input.text).trim(), "<<<END>>>");
+  return lines.join("\n");
+}
+
 // ---- Exercises from mistakes (spec 5.8, 7.3) ----
 
 // items: [{ errorId, original, corrected, type, signature, ruleVi, correctExample }]. Only what the learner wrote

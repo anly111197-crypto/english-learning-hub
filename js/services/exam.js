@@ -76,7 +76,7 @@ export function filterByExam(records, exam) {
 // Routes that belong to one part only: #/practice* is IELTS, #/pte* is PTE. Shared routes return null.
 export function routeExam(path) {
   if (/^\/practice(\/|$)/.test(path)) return "ielts";
-  if (/^\/pte(\/|$)/.test(path)) return "pte";
+  if (/^\/pte(\/|$)/.test(path) || path === "/ai/pte") return "pte"; // #/ai/pte (step P3) belongs to the PTE part
   return null;
 }
 

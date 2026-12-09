@@ -3388,7 +3388,8 @@ try {
     for (const route of ["#/", "#/vocab", "#/vocab/sentences", "#/errors", "#/warmup", "#/ai/writing", "#/ai/speaking"]) {
       await go(BASE + route, W, H);
       await sleep(500);
-      ok(`${route} is shared: it does not change the part (still PTE)`, (await exam()) === "pte" && (await hash()) === route.slice(0), `${await exam()} ${await hash()}`);
+      const landing = route.startsWith("#/ai/") ? "#/ai/pte" : route; // in PTE the IELTS Writing / Speaking tabs land on the PTE tab (step P3)
+      ok(`${route} is shared: it does not change the part (still PTE)${landing !== route ? ", and opens the PTE tab" : ""}`, (await exam()) === "pte" && (await hash()) === landing, `${await exam()} ${await hash()}`);
     }
     await ev(`localStorage.setItem('elh.exam', 'ielts')`);
     for (const route of ["#/vocab", "#/errors"]) {
@@ -4334,6 +4335,216 @@ try {
     const msg = await ev(`document.body.innerText`);
     ok("a newer file: the message says how to update (reload 2-3 times; close the installed app fully and reopen)", msg.includes("Tải lại trang 2–3 lần; nếu đã cài ra màn hình chính thì đóng hẳn app rồi mở lại"));
     ok("the newer Drive file is untouched", (await driveJson()).schemaVersion === 9);
+    console.log(fails === 0 ? "ALL PASS" : `${fails} FAILED`);
+  } else if (scenario === "ai-pte" || scenario === "ai-pte-m") {
+    // Step P3: Writing & Speaking AI in the PTE part (#/ai/pte), copy / paste mode. Invented texts (not APEUni), a sample answer made
+    // by this script (no real Claude). 1280px and 390px. The date is frozen (Tue 17/11/2026) like the other PTE scenarios.
+    let fails = 0;
+    const ok = (name, cond, detail = "") => { if (!cond) fails++; console.log(`${cond ? "PASS" : "FAIL"}  ${name}${detail !== "" ? " — " + detail : ""}`); };
+    const mobile = scenario === "ai-pte-m";
+    const [W, H] = mobile ? [390, 844] : [1280, 800];
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: FREEZE_TUESDAY });
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: `Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText(t) { window.__clip = t; return Promise.resolve(); }, readText() { return Promise.resolve(window.__paste || ''); } } });` });
+    const ev = (e) => evalJs(e);
+    const text = (sel) => ev(`document.querySelector(${JSON.stringify(sel)})?.innerText ?? ''`);
+    const count = (sel) => ev(`document.querySelectorAll(${JSON.stringify(sel)}).length`);
+    const realClick = async (sel) => {
+      const r = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) throw new Error('no ' + ${JSON.stringify(sel)}); e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: r.x, y: r.y, button: "left", clickCount: 1 });
+      await sleep(350);
+    };
+    const dbRaw = (store) => ev(`new Promise(res => { const r = indexedDB.open('elh'); r.onsuccess = () => { const q = r.result.transaction('${store}').objectStore('${store}').getAll(); q.onsuccess = () => res(q.result); }; })`);
+    const dbLive = async (store) => (await dbRaw(store)).filter((x) => !x.deleted);
+    const toastText = () => text(".status-line > span");
+    const setPaste = (s) => ev(`window.__paste = ${JSON.stringify(s)}`);
+    const setValue = async (sel, v) => { await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.focus(); e.select(); return true; })()`); await send("Input.insertText", { text: v }); };
+    const choose = (sel, v) => ev(`(() => { const s = document.querySelector(${JSON.stringify(sel)}); s.value = ${JSON.stringify(String(v))}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    const noOverflow = () => ev(`document.documentElement.scrollWidth <= innerWidth`);
+    const readJson = async (obj) => { await setPaste(typeof obj === "string" ? obj : JSON.stringify(obj)); await realClick("[data-role=ai-paste]"); await realClick("[data-role=ai-read]"); };
+    const TODAY = "2026-11-17";
+    const now = new Date().toISOString();
+
+    const QUESTION = "Some people say that technology makes life easier. Discuss.";
+    const ESSAY = "In my opinion the technology has changed a lot. Also the technology has changed our lives, and I think it have many benefits. Many peoples agree with this.";
+    const CORRECTED = "In my opinion technology has changed a lot. Also technology has changed our lives, and I think it has many benefits. Many people agree with this.";
+    const IMPROVED = "Technology has transformed daily life, and its benefits clearly outweigh its drawbacks.";
+    const TIP = "While some argue that X, it is undeniable that Y.";
+    const err = (o) => ({ original: "the technology has changed", corrected: "technology has changed", type: "articles", signature: "articles:zero-article-uncountable", explanationVi: "Technology không đếm được, không cần the.", correctExample: "Information is power.", severity: "medium", ...o });
+    const good = (o = {}) => ({
+      schemaVersion: 1, task: "pte_writing", taskCode: "WE",
+      traits: ["content", "form", "development", "grammar", "linguistic-range", "vocabulary", "spelling"].map((key) => ({ key, feedbackVi: `Nhận xét ${key}.` })),
+      errors: [err({}), err({ original: "it have", corrected: "it has", type: "subject-verb-agreement", signature: "subject-verb-agreement:third-person-s", severity: "high", explanationVi: "Chủ ngữ it đi với has." }),
+        err({ original: "Many peoples", corrected: "Many people", type: "plurals-countability", signature: "plurals-countability:irregular-plural", severity: "low", explanationVi: "People đã là số nhiều." })],
+      minimalCorrectedText: CORRECTED, improvedText: IMPROVED,
+      vocabularySuggestions: [{ word: "mitigate", lemma: "mitigate", pos: "verb", ipa: "/x/", meaningVi: "giảm nhẹ", collocations: ["mitigate the impact"], example: "Cities must mitigate heat." }],
+      templateTips: [TIP, "On the one hand, X; on the other hand, Y."], ...o,
+    });
+    const rec = (extra) => ({ createdAt: now, updatedAt: now, deleted: false, ...extra });
+    const goPte = async (route) => {
+      await ev(`import('./js/services/exam.js').then((m) => m.setExam('pte'))`);
+      await go(BASE + route, W, H);
+      await sleep(700);
+    };
+
+    await go(BASE + "manifest.json", W, H);
+    await goPte("#/ai/pte");
+    ok("the PTE tab of Writing & Speaking AI opens: form, button, empty store", await waitFor(`document.querySelector('[data-role=ai-analyze]')`, 8000) && (await count("[data-role=store-empty]")) === 1);
+    ok("the PTE part keeps the nav on #/ai/pte, and the page is the PTE one", (await ev(`document.body.dataset.exam`)) === "pte" && (await ev(`document.querySelector('[data-nav=ai]').getAttribute('href')`)) === "#/ai/pte" && (await count(".ai-pte")) === 1);
+    ok("the screen fits the width", await noOverflow());
+    ok("seven question types: 3 Writing, 4 Speaking", (await count("[data-role=ai-pte-task] optgroup:first-of-type option")) === 3 && (await count("[data-role=ai-pte-task] optgroup:last-of-type option")) === 4);
+    ok("the reference starts with the default and the score fields are empty", (await ev(`document.querySelector('[data-role=ai-pte-ref]').value`)).length > 0 && (await ev(`document.querySelector('[data-role=ai-pte-pct]').value`)) === "");
+
+    // ---- nothing without a type / text / question ----
+    await realClick("[data-role=ai-analyze]");
+    ok("no type chosen: asked to choose one, no copy block", (await toastText()).includes("Chọn dạng câu") && (await count("[data-role=ai-panel]:not([hidden])")) === 0, await toastText());
+    await choose("[data-role=ai-pte-task]", "SWT");
+    await realClick("[data-role=ai-analyze]");
+    ok("SWT without text: asked to paste the answer", (await toastText()).includes("dán bài"), await toastText());
+
+    // ---- length rules (warnings only) ----
+    await setValue("[data-role=ai-text]", "Bees help crops. They carry pollen between flowers.");
+    ok("SWT: two sentences and fewer than 5... shows warnings, the word count updates", await waitFor(`!document.querySelector('[data-role=ai-limit]').hidden`, 3000) && (await text("[data-role=ai-limit]")).includes("MỘT câu") && (await text("[data-role=ai-count]")) === "8 từ", await text("[data-role=ai-limit]"));
+    await setValue("[data-role=ai-text]", "Bees help crops grow because they carry pollen between many flowers every day.");
+    ok("SWT: one sentence of 14 words: no warning", await ev(`document.querySelector('[data-role=ai-limit]').hidden`));
+    await choose("[data-role=ai-pte-task]", "WE");
+    ok("WE: 14 words is too short: a warning (200–300 words), still allowed", !(await ev(`document.querySelector('[data-role=ai-limit]').hidden`)) && (await text("[data-role=ai-limit]")).includes("200–300"), await text("[data-role=ai-limit]"));
+
+    // ---- a real WE answer, the score of the practice site, autosave ----
+    await ev(`document.querySelector('[data-role=ai-pte-ref]').focus()`); await sleep(100); await send("Input.insertText", { text: "4821" }); // the box starts with "APEUni #": the learner types the number only
+    await setValue("[data-role=ai-prompt]", QUESTION);
+    await setValue("[data-role=ai-text]", ESSAY);
+    await setValue("[data-role=ai-pte-raw]", "5");
+    await setValue("[data-role=ai-pte-max]", "4");
+    await sleep(1800);
+    ok("raw above max: a Vietnamese error under the score, the answer is still saved", (await text("[data-role=ai-pte-score-error]")).length > 0 && (await dbLive("submissions")).some((x) => x.exam === "pte"), await text("[data-role=ai-pte-score-error]"));
+    await setValue("[data-role=ai-pte-raw]", "14");
+    await setValue("[data-role=ai-pte-max]", "20");
+    await sleep(1800);
+    let subs = (await dbLive("submissions")).filter((x) => x.exam === "pte");
+    ok("autosave: ONE submission, exam pte, kind writing, type WE, the question, the text, the score as typed", subs.length === 1 && subs[0].kind === "writing" && subs[0].taskType === "WE" && subs[0].prompt === QUESTION && subs[0].text === ESSAY && subs[0].apeuni.scoreRaw === 14 && subs[0].apeuni.scoreMax === 20 && subs[0].apeuni.scorePct === 70 && subs[0].status === "draft" && subs[0].source.ref === "APEUni #4821", JSON.stringify(subs[0]));
+    let logs = (await dbLive("pte_logs")).filter((l) => l.submissionId === subs[0]?.id);
+    ok("the first score makes ONE practice log (14/20 = 70%, 1 item, today)", logs.length === 1 && logs[0].task === "WE" && logs[0].scorePct === 70 && logs[0].items === 1 && logs[0].date === TODAY && logs[0].ref === "APEUni #4821", JSON.stringify(logs));
+    const subId = subs[0].id;
+    ok("the PTE answer has no IELTS source (no book / test)", subs[0].source.book === undefined && subs[0].source.test === undefined);
+
+    // ---- copy the prompt ----
+    await realClick("[data-role=ai-analyze]");
+    ok("Phân tích với Claude opens the copy / paste block", await waitFor(`document.querySelector('[data-role=ai-panel]:not([hidden]) [data-role=ai-copy]')`, 4000));
+    await realClick("[data-role=ai-copy]");
+    const clip = await ev(`window.__clip ?? ''`);
+    ok("the prompt: pte_writing, the WE rule, the essay between markers, the question, the score of the practice site, no score asked", clip.includes("pte_writing") && /Length rule of WE: 200 to 300 words/.test(clip) && clip.includes(`<<<BEGIN>>>\n${ESSAY}\n<<<END>>>`) && clip.includes(QUESTION) && /gave this answer 70%/.test(clip) && /Do NOT give any score/.test(clip) && !/"bands"/.test(clip));
+
+    // ---- bad answers ----
+    await readJson("Xin lỗi, tôi không làm được.");
+    ok("not JSON: a Vietnamese error, no result", (await text("[data-role=ai-error]")).includes("Không thấy JSON") && (await ev(`document.querySelector('[data-role=ai-result]').hidden`)));
+    const bad = async (name, obj, re) => { await readJson(obj); const msg = await text("[data-role=ai-error]"); ok(name, re.test(msg) && msg.includes("Không có gì được lưu") && (await ev(`document.querySelector('[data-role=ai-result]').hidden`)), msg.slice(0, 160)); };
+    await bad("the IELTS task name is refused", good({ task: "writing_task2" }), /writing_task2/);
+    await bad("another question type than the chosen one is refused", good({ taskCode: "SWT" }), /SWT/);
+    await bad("a missing improvedText is refused", good({ improvedText: "" }), /improvedText/);
+    await bad("an error with an unknown group is refused", good({ errors: [err({ type: "grammar", signature: "grammar:x" })] }), /Lỗi 1/);
+    ok("the bad answers saved nothing", (await dbLive("errors")).length === 0 && (await dbLive("vocab")).length === 0);
+
+    // ---- a good answer, with a trait missing ----
+    const partial = good({ traits: good().traits.filter((t) => t.key !== "spelling").concat([{ key: "pronunciation", feedbackVi: "bỏ qua" }]) });
+    await readJson("Đây là kết quả:\n```json\n" + JSON.stringify(partial, null, 2) + "\n```");
+    ok("the result appears even with a missing trait and an unknown one", await waitFor(`!document.querySelector('[data-role=ai-result]').hidden`, 4000));
+    await shot(mobile ? "ai-pte-m-result.png" : "ai-pte-d-result.png");
+    ok("no stray 'null' text in the result of a Writing answer", !(await text("[data-role=ai-result]")).includes("null"));
+    ok("a warning names the missing criterion; the unknown 'pronunciation' is not shown", (await text("[data-role=ai-warning]")).includes("spelling") && (await text("[data-role=ai-warning]")).includes("vẫn lưu được") && (await count(".ai-criterion[data-c=pronunciation]")) === 0 && (await count(".ai-criterion")) === 6);
+    ok("no score of Claude anywhere: the note says the score comes from APEUni; no overall band", (await text("[data-role=ai-noscore]")).includes("Điểm do APEUni chấm") && (await count("[data-role=ai-overall]")) === 0);
+    ok("three tabs", (await ev(`[...document.querySelectorAll('.ai-tabs [data-tab]')].map((b) => b.textContent).join('|')`)) === "Bài gốc có highlight|So sánh gốc–sửa|Bản nâng cấp");
+    ok("highlight: both places of 'the technology has changed', 'it have' and 'Many peoples'", (await count(".ai-hl")) === 4 && (await ev(`document.querySelector('[data-role=ai-hl-text]').textContent`)) === ESSAY);
+    await realClick(".ai-hl[data-i='1']");
+    ok("a mark shows the mistake, the fix and the explanation", (await text("[data-role=ai-pop]")).includes("it has") && (await text("[data-role=ai-pop]")).includes("Chủ ngữ it đi với has"));
+    await realClick("[data-tab=cmp]");
+    ok("compare tab: the minimal fix, the right side equals the corrected text", (await ev(`document.querySelector('[data-role=ai-cmp-right]').textContent`)) === CORRECTED && (await count("[data-role=ai-cmp-right] .ai-ins")) > 0);
+    await realClick("[data-tab=b7]");
+    ok("upgrade tab shows only improvedText", (await text("[data-role=ai-upgrade]")) === IMPROVED && await ev(`document.querySelector('[data-panel=hl]').hidden`));
+    await realClick("[data-tab=hl]");
+    const rows = (kind) => ev(`[...document.querySelectorAll('.ai-row[data-kind=${kind}]')].map((r) => ({ label: r.querySelector('[data-role=ai-label]').textContent, checked: r.querySelector('input').checked }))`);
+    ok("error tray: 3 rows, medium and high ticked, low not", JSON.stringify(await rows("error")) === JSON.stringify([{ label: "Mới", checked: true }, { label: "Mới", checked: true }, { label: "Mới", checked: false }]), JSON.stringify(await rows("error")));
+    ok("template tray: two tips, both new and ticked", JSON.stringify(await rows("template")) === JSON.stringify([{ label: "Mới", checked: true }, { label: "Mới", checked: true }]), JSON.stringify(await rows("template")));
+    ok("save bar counts 2 errors + 1 word + 2 templates = 5", (await text("[data-role=ai-save]")) === "Lưu kết quả và 5 mục đã chọn", await text("[data-role=ai-save]"));
+    if (mobile) ok("390px: nothing overflows with the result open", await noOverflow());
+    // untick one template
+    await ev(`document.querySelector('.ai-row[data-kind=template][data-index="1"] input').click()`);
+    ok("unticking a template: 4 items", (await text("[data-role=ai-save]")) === "Lưu kết quả và 4 mục đã chọn", await text("[data-role=ai-save]"));
+
+    // ---- save ----
+    await realClick("[data-role=ai-save]");
+    await sleep(1200);
+    ok("toast names what was saved", (await toastText()).includes("Đã lưu 2 lỗi") && (await toastText()).includes("1 từ") && (await toastText()).includes("1 template"), await toastText());
+    const errs = await dbLive("errors");
+    ok("two errors in the matrix (the unticked low one is not saved), with the PTE label", errs.length === 2 && errs.every((e) => (e.exams ?? []).includes("pte")) && !errs.some((e) => e.original === "Many peoples"), JSON.stringify(errs.map((e) => [e.original, e.exams])));
+    const voc = await dbLive("vocab");
+    ok("one word, labelled PTE", voc.length === 1 && voc[0].lemma === "mitigate" && (voc[0].exams ?? []).includes("pte"), JSON.stringify(voc.map((v) => [v.lemma, v.exams])));
+    const notes = (await dbLive("notes")).filter((n) => n.text === TIP);
+    ok("the template goes to 'Template & câu hay' (not the unticked one)", notes.length === 1 && (await dbLive("notes")).every((n) => n.text !== "On the one hand, X; on the other hand, Y."), JSON.stringify(notes));
+    const after = (await dbLive("submissions")).find((x) => x.id === subId);
+    ok("the answer is 'analyzed', keeps the result and what was saved; no estimate or bands", after.status === "analyzed" && after.result?.traits?.length === 6 && after.saved.errors.length === 2 && after.saved.vocab.length === 1 && after.saved.templates.length === 1 && !after.bands && after.exam === "pte");
+    logs = (await dbLive("pte_logs")).filter((l) => l.submissionId === subId);
+    ok("still ONE practice log for this answer (same score, not a second one)", logs.length === 1 && logs[0].scorePct === 70 && logs[0].items === 1, JSON.stringify(logs));
+    ok("saved rows say 'Đã lưu'; the template left unticked is offered again (ticked) after the redraw", (await text("[data-role=ai-save]")) === "Lưu kết quả và 1 mục đã chọn" && (await count(".ai-row[data-saved=true]")) === 4, (await text("[data-role=ai-save]")) + " / " + (await count(".ai-row[data-saved=true]")));
+    await realClick("[data-role=ai-save]");
+    await sleep(900);
+    ok("saving again counts nothing twice", (await dbLive("errors")).every((e) => e.occurrences === 1) && (await dbLive("vocab")).length === 1 && (await dbLive("notes")).filter((n) => n.text === TIP).length === 1 && (await dbLive("pte_logs")).filter((l) => l.submissionId === subId).length === 1);
+
+    // ---- the score changes later: the SAME log is updated ----
+    await goPte(`#/ai/pte?id=${subId}`);
+    ok("reopening the analysed answer shows the saved result without pasting", await waitFor(`!document.querySelector('[data-role=ai-result]').hidden`, 6000) && (await count(".ai-hl")) === 4 && (await ev(`document.querySelector('[data-role=ai-text]').value`)) === ESSAY);
+    ok("the picker lists the answer: type, reference, words, 'Đã phân tích'", (await ev(`document.querySelector('[data-role=ai-picker]').textContent`)).includes("WE · APEUni #4821 · 28 từ · Đã phân tích"), await ev(`document.querySelector('[data-role=ai-picker]').textContent`));
+    ok("the score fields hold the raw / max typed before", (await ev(`document.querySelector('[data-role=ai-pte-raw]').value`)) === "14" && (await ev(`document.querySelector('[data-role=ai-pte-max]').value`)) === "20");
+    await setValue("[data-role=ai-pte-raw]", "16");
+    await sleep(1800);
+    logs = (await dbLive("pte_logs")).filter((l) => l.submissionId === subId);
+    ok("a new score updates that log in place (16/20 = 80%), no second log", logs.length === 1 && logs[0].scorePct === 80 && logs[0].scoreRaw === 16, JSON.stringify(logs));
+
+    // ---- the store: the same question twice, compare ----
+    await goPte("#/ai/pte?rewrite=" + subId);
+    ok("'Viết lại đề này' fills the type, the question and the reference; the text and the score are empty", await waitFor(`document.querySelector('[data-role=ai-prompt]')?.value.length > 0`, 6000) && (await ev(`document.querySelector('[data-role=ai-pte-task]').value`)) === "WE" && (await ev(`document.querySelector('[data-role=ai-prompt]').value`)) === QUESTION && (await ev(`document.querySelector('[data-role=ai-text]').value`)) === "" && (await ev(`document.querySelector('[data-role=ai-pte-raw]').value`)) === "");
+    await setValue("[data-role=ai-text]", CORRECTED + " It is useful.");
+    await sleep(1800);
+    subs = (await dbLive("submissions")).filter((x) => x.exam === "pte");
+    ok("the second try is a second answer (a new record), the first is untouched", subs.length === 2 && subs.find((x) => x.id === subId).text === ESSAY);
+    await goPte("#/ai/pte");
+    await waitFor(`document.querySelector('.store-group')`, 6000);
+    ok("the store: one question, two tries", (await count(".store-group")) === 1 && (await ev(`document.querySelector('.store-group').dataset.attempts`)) === "2" && (await count(".store-attempt")) === 2);
+    ok("each try shows its words, its APEUni score or 'chưa có điểm', and the errors or 'chưa phân tích'", (await text(".store-attempts")).includes("APEUni 80%") && (await text(".store-attempts")).includes("3 lỗi") && (await text(".store-attempts")).includes("chưa có điểm APEUni") && (await text(".store-attempts")).includes("chưa phân tích"), await text(".store-attempts"));
+    await ev(`document.querySelectorAll('[data-role=store-pick]')[0].click()`);
+    await ev(`document.querySelectorAll('[data-role=store-pick]')[1].click()`);
+    ok("two ticked tries open the side-by-side view with the changed words marked", await waitFor(`document.querySelector('[data-role=store-compare]')`, 3000) && (await count("[data-role=store-cmp-new] .ai-ins")) > 0 && (await count("[data-role=store-cmp-old] .ai-del")) > 0);
+    await shot(mobile ? "ai-pte-m-store.png" : "ai-pte-d-store.png");
+    if (mobile) ok("390px: the store and the comparison do not overflow", await noOverflow());
+
+    // ---- a transcript type: no pronunciation ----
+    await goPte("#/ai/pte");
+    await waitFor(`document.querySelector('[data-role=ai-analyze]')`, 6000);
+    await choose("[data-role=ai-pte-task]", "DI");
+    ok("a Speaking type shows that pronunciation is not graded", !(await ev(`document.querySelector('[data-role=ai-nospeech]').hidden`)));
+    await setValue("[data-role=ai-prompt]", "A bar chart of sales in three cities.");
+    await setValue("[data-role=ai-text]", "The chart shows that sales in the first city rose in the second quarter.");
+    await realClick("[data-role=ai-analyze]");
+    await realClick("[data-role=ai-copy]");
+    const clipS = await ev(`window.__clip ?? ''`);
+    ok("the speaking prompt: transcript, no pronunciation, three criteria", /TASK pte_speaking/.test(clipS) && /Do NOT judge pronunciation/.test(clipS) && /for each of content, grammar, vocabulary/.test(clipS) && !/gave this answer/.test(clipS));
+    await readJson({ schemaVersion: 1, task: "pte_speaking", taskCode: "DI", traits: [{ key: "content", feedbackVi: "Đủ ý." }, { key: "grammar", feedbackVi: "Ổn." }, { key: "vocabulary", feedbackVi: "Đơn giản." }], errors: [], minimalCorrectedText: "The chart shows that sales in the first city rose in the second quarter.", improvedText: "Sales in the first city climbed in the second quarter.", vocabularySuggestions: [], templateTips: [] });
+    ok("the speaking result: three criteria, the 'không chấm phát âm' note, no warning", await waitFor(`!document.querySelector('[data-role=ai-result]').hidden`, 4000) && (await count(".ai-criterion")) === 3 && (await text("[data-role=ai-p-note]")).includes("Không chấm phát âm") && (await count("[data-role=ai-warning]")) === 0);
+    await realClick("[data-role=ai-save]");
+    await sleep(900);
+    logs = await dbLive("pte_logs");
+    ok("saving an analysis with no score creates a practice log without a score (1 item, today)", logs.some((l) => l.task === "DI" && l.scorePct === null && l.items === 1 && l.date === TODAY), JSON.stringify(logs.map((l) => [l.task, l.scorePct, l.items])));
+    ok("no horizontal overflow on the speaking result", await noOverflow());
+
+    // ---- the two parts stay apart ----
+    await go(BASE + "#/ai/writing", W, H);
+    ok("in PTE, the IELTS Writing address lands on the PTE tab", await waitFor(`location.hash === '#/ai/pte' && document.querySelector('.ai-pte')`, 6000), await ev(`location.hash`));
+    await go(BASE + "#/ai/speaking", W, H);
+    ok("in PTE, the IELTS Speaking address lands on the PTE tab too", await waitFor(`location.hash === '#/ai/pte' && document.querySelector('.ai-pte')`, 6000), await ev(`location.hash`));
+    await ev(`import('./js/services/exam.js').then((m) => m.setExam('ielts'))`);
+    await go(BASE + "#/ai/writing", W, H);
+    ok("in IELTS, the Writing studio has no PTE answer in its picker", await waitFor(`document.querySelector('[data-role=ai-picker]')`, 6000) && !(await ev(`document.querySelector('[data-role=ai-picker]').textContent`)).includes("APEUni") && (await ev(`location.hash`)) === "#/ai/writing");
+    await go(BASE + "#/ai/pte", W, H);
+    ok("#/ai/pte from IELTS switches to PTE, with a message", await waitFor(`document.body.dataset.exam === 'pte' && document.querySelector('.ai-pte')`, 6000) && (await toastText()).includes("Đã chuyển sang phần PTE"), await toastText());
     console.log(fails === 0 ? "ALL PASS" : `${fails} FAILED`);
   } else if (scenario === "layout") {
     for (const [w, h, n] of [[1280, 800, "d"], [900, 800, "t"], [390, 800, "m"]]) {

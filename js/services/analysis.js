@@ -165,7 +165,7 @@ const KIND_OF_MODE = { writing: "writing", speaking: "speaking" };
 // Pieces worth listing: finished on the practice screen (doneAt), analysed, or typed on this screen.
 export function pickerSubmissions(submissions, mode) {
   return submissions
-    .filter((s) => isLive(s) && s.kind === KIND_OF_MODE[mode] && String(s.text ?? "").trim() !== "" && (s.doneAt || s.status === "analyzed" || s.origin === "studio"))
+    .filter((s) => isLive(s) && s.exam !== "pte" && s.kind === KIND_OF_MODE[mode] && String(s.text ?? "").trim() !== "" && (s.doneAt || s.status === "analyzed" || s.origin === "studio"))
     .sort((a, b) => String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")) || String(a.id).localeCompare(String(b.id)));
 }
 

@@ -42,9 +42,9 @@ export async function planBand(sub) {
 const blank = (v) => !String(v ?? "").trim();
 
 // sourceFor: { book, test, skill: "W" | "S", part } for the occurrence records.
-async function saveErrorRow(item, sub, source) {
+// exam: the part the mistake is written down in (a PTE answer passes "pte"; the default is the part that is open).
+export async function saveErrorRow(item, sub, source, exam = getExam()) {
   const today = isoDate();
-  const exam = getExam();
   const all = await list("errors");
   const existing = findExistingError(all, item);
   let saved;
@@ -78,9 +78,8 @@ async function saveErrorRow(item, sub, source) {
 
 // The word is a suggestion, not something the learner wrote: Claude's example goes to exampleEn and never to
 // contexts[] (the warm-up only uses sentences the learner wrote). An old card keeps its box, review date and lapses.
-async function saveVocabRow(item, sub, source) {
+export async function saveVocabRow(item, sub, source, exam = getExam()) {
   const today = isoDate();
-  const exam = getExam();
   const all = await list("vocab");
   const existing = findExistingVocab(all, item.lemma, item.pos);
   let saved;

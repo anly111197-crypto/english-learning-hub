@@ -16,6 +16,7 @@ import { diffWords } from "../services/diff.js";
 import { knownSignatures } from "../services/enrich.js";
 import { overallInfo, locateErrors, buildTray, pickerSubmissions, submissionLabel, taskFor } from "../services/analysis.js";
 import { loadStudioData, saveStudioDraft, planBand, saveAnalysis } from "../services/analysis-ops.js";
+import { getExam } from "../services/exam.js";
 
 const DRAFT_DELAY_MS = 1200;
 const COMPARE_MAX_CELLS = 1500000;
@@ -466,6 +467,11 @@ function stop() {
 const studioView = (mode) => ({
   mount(container, _params, query = {}) {
     stop();
+    // The IELTS Writing / Speaking tabs belong to the IELTS part: in the PTE part this item is the PTE tab.
+    if (getExam() === "pte") {
+      location.replace("#/ai/pte");
+      return;
+    }
     start(container, mode, query);
   },
   unmount: stop,

@@ -60,7 +60,7 @@ test("exam choice: default IELTS without storage, labels, the other part; routeE
   assert.equal(examLabel("pte"), "PTE");
   assert.equal(examLabel("ielts"), "IELTS");
   assert.equal(otherExam("pte"), "ielts");
-  for (const [path, owner] of [["/practice", "ielts"], ["/practice/notebooks", "ielts"], ["/practice/15/1", "ielts"], ["/practice/15/1/W", "ielts"], ["/pte", "pte"], ["/pte/drill/WE", "pte"]]) assert.equal(routeExam(path), owner, path);
+  for (const [path, owner] of [["/practice", "ielts"], ["/practice/notebooks", "ielts"], ["/practice/15/1", "ielts"], ["/practice/15/1/W", "ielts"], ["/pte", "pte"], ["/pte/drill/WE", "pte"], ["/ai/pte", "pte"]]) assert.equal(routeExam(path), owner, path);
   for (const path of ["/", "/vocab", "/vocab/sentences", "/errors", "/errors/exercise/x", "/warmup", "/ai/writing", "/ai/speaking", "/start", "/dev", "/practices", "/ptex"]) assert.equal(routeExam(path), null, path);
 });
 
