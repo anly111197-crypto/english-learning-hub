@@ -46,6 +46,7 @@ body[data-route="start"] .fab { display: none; }
 body[data-route="start"] .app-main { margin-left: 0; padding-bottom: 0; }
 body[data-route="start"] .view { max-width: none; padding: var(--space-lg) var(--margin); }
 .start { min-height: calc(100vh - 2 * var(--space-lg)); min-height: calc(100dvh - 2 * var(--space-lg)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-xl); }
+.start-brand { font-size: var(--fs-body-md, 1rem); font-weight: 800; color: var(--teal-600, #18A6A6); text-align: center; letter-spacing: .04em; text-transform: uppercase; margin: 0 0 var(--sp-2, 8px); }
 .start-title { font-size: var(--fs-headline-lg); font-weight: 800; color: var(--navy-900); text-align: center; }
 .exam-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-lg); width: min(720px, 100%); }
 .exam-card {

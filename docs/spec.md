@@ -1,4 +1,4 @@
-# English Learning Hub — Spec kỹ thuật v1.0
+# English Hub — Spec kỹ thuật v1.0
 
 Ngày: 11/11/2026 · Trạng thái: giao diện đã duyệt (6 vòng Stitch), chờ duyệt spec trước khi code.
 Nguồn gốc: bản thiết kế "Thiết kế English Learning Hub" (Claude Doc) + review Stitch. Khi tài liệu này khác bản thiết kế, **tài liệu này thắng**.
@@ -451,7 +451,7 @@ App có **hai phần riêng biệt, IELTS và PTE**, trong cùng một link, m�
   | Khởi động 15', bài tập từ lỗi, Hoàn thiện với Claude | chỉ lấy mục của phần IELTS | chỉ lấy mục của phần PTE |
 - **Xem tất cả:** Vocabulary Bank, Grammar Notebook và Câu hay có công tắc nhỏ "Hiện cả mục của phần kia" (mặc định tắt, không nhớ khi đổi trang), để tra một từ đã lưu ở phần kia. Mục của phần kia có nhãn "IELTS"/"PTE" và nút **Thêm vào phần này** (thêm phần hiện tại vào `exams`).
 - Mở một route của phần kia bằng link (ví dụ `#/practice` khi đang ở PTE) thì tự chuyển sang phần đó và báo toast "Đã chuyển sang phần IELTS".
-- Tên hiển thị app: **giữ "IELTS 7.0"** cho tới khi An quyết định khác (câu hỏi mở 11.9). Không đổi định danh kỹ thuật (`elh`, `elh-data.json`).
+- Tên hiển thị app: **"English Hub"** (đổi từ "IELTS 7.0" sau P3; icon chữ "EN"). Không đổi định danh kỹ thuật (`elh`, `elh-data.json`).
 
 ### 11.3 Danh mục 22 dạng câu PTE (`js/services/pte-taxonomy.js`, dữ liệu thuần)
 
@@ -597,6 +597,6 @@ Mỗi bước một commit, chạy thử Chrome desktop + Safari iOS như các b
 
 1. ~~Mục tiêu PTE và ngày thi dự kiến?~~ Đã chốt ở P2: mục tiêu mặc định 65, cả hai chỉnh trong hộp "Cài đặt lịch PTE" (`schedule-pte`).
 2. An luyện PTE ở đâu (APEUni, Pearson Practice Test chính thức, nền tảng khác)? Để ô "Mã đề/nguồn" và cách nhập điểm khớp với điểm nền tảng đó trả.
-3. Có đổi tên hiển thị app (ví dụ "IELTS · PTE") không, hay giữ "IELTS 7.0"?
+3. ~~Đổi tên hiển thị app?~~ Đã quyết: "English Hub" (xem decisions.md).
 
 Nguồn tham khảo thời gian và cách chấm: [PTE Mocks: 22 dạng câu, thời gian](https://ptemocks.com/blog/pte-exam-pattern), [Pearson: các thay đổi của PTE](https://www.pearsonpte.com/articles/pte-academic-changes). Đây là nguồn tham khảo bên thứ ba; khi code P3 phải đối chiếu với tài liệu chính thức của Pearson.

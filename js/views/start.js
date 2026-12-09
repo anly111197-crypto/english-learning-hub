@@ -31,6 +31,7 @@ export const startView = {
     h("kbd", { class: "kbd" }, String(i + 1))));
 
     container.replaceChildren(h("div", { class: "start" },
+      h("p", { class: "start-brand" }, "English Hub"),
       h("h1", { class: "start-title" }, "Hôm nay bạn luyện gì?"),
       h("div", { class: "exam-cards", role: "group", "aria-label": "Chọn phần luyện" }, cards),
       h("p", { class: "start-hint muted" }, "Mỗi phần chỉ hiện dữ liệu của mình. Có thể đổi phần bất cứ lúc nào bằng nút “Phần” ở đầu thanh bên.")));

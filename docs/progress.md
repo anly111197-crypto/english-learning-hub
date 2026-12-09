@@ -22,6 +22,7 @@
 | 8c | Bài tập từ lỗi (copy/paste, spec 5.8) | commit "Step 8c: exercises from errors (copy/paste)" (`git log --grep="Step 8c"`) |
 | 8c+ | Màn kết quả bài tập: hiện câu hỏi, câu trả lời, đáp án, nút Giải thích | commit "Exercise result: show question, answer, explanation" |
 | 8f | Lịch học trên Dashboard: cài đặt lịch, thẻ Hôm nay, dải 7 ngày, tiến độ x/160; store `settings`, DB 4, schema 3 (từ P2: DB 5, schema 4) | commit "Dashboard: study schedule" |
+| 9a | Đổi tên hiển thị thành "English Hub" (thay "IELTS 7.0" của 8e) và icon "EN" trung tính; không đổi định danh kỹ thuật; CACHE_VERSION elh-v28 | commit "Rename app to English Hub" (`git log --grep="English Hub"`) |
 | 8e | Đổi tên hiển thị thành "IELTS 7.0" (manifest, title, thanh bên, tiêu đề tab, thông báo sao lưu) và vẽ lại 3 biểu tượng (nền #0D233D, chữ #18A6A6, Plus Jakarta Sans 800, nằm trong vùng an toàn). Không đổi định danh kỹ thuật (DB "elh", khoá "elh.*", "elh-data.json", cache "elh-v*, start_url, scope) | commit "Rename app to IELTS 7.0 and new icons" |
 | 8d | Màn Luyện đề: thanh kéo chia đề/phiếu (laptop) và PDF cuộn được trên iPhone/iPad bằng PDF.js | commit "Practice run: divider and PDF.js viewer for iPad" |
 | 8g | Câu hay: tab ghi nhanh thứ 3, tab `#/vocab/sentences`, `sentence_enrich`, bước 3 của khởi động (store `notes`, schema 3 giữ nguyên) | commit "Sentence bank (Câu hay)" (`git log --grep="Sentence bank"`) |
