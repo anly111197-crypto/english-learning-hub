@@ -205,13 +205,14 @@ test("Dashboard: with both parts, each counts its own words, errors, sentences, 
   assert.equal(i.activity.filter((a) => a.kind === "capture").length, 2);
 });
 
-test("scopeDashboardInput: the other part's occurrences and sessions drop out; attempts stay; without an exam nothing changes", () => {
+test("scopeDashboardInput: the other part's occurrences and sessions drop out; Cambridge attempts are IELTS-only; without an exam nothing changes", () => {
   const input = { ...ieltsOnly, vocab: [word("v1"), word("p1", { exams: ["pte"] })], errors: [], occurrences: [occ("v1", "vocab", CAM), occ("p1", "vocab", DI)], sessions: [{ id: "x", exam: "pte" }, { id: "y" }] };
   const p = scopeDashboardInput(input, "pte");
   assert.deepEqual(p.vocab.map((v) => v.id), ["p1"]);
   assert.deepEqual(p.occurrences.map((o) => o.itemId), ["p1"]);
   assert.deepEqual(p.sessions.map((s) => s.id), ["x"]);
-  assert.equal(p.attempts.length, 2);
+  assert.equal(p.attempts.length, 0); // Cambridge attempts are not part of the PTE numbers or activity (step P2)
+  assert.equal(scopeDashboardInput(input, "ielts").attempts.length, 2);
   assert.equal(scopeDashboardInput(input, undefined), input);
   assert.deepEqual(idsInExam(input.vocab, "ielts"), new Set(["v1"]));
   assert.deepEqual(occurrencesOf(input.occurrences, new Set(["p1"])).map((o) => o.itemId), ["p1"]);

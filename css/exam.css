@@ -67,11 +67,10 @@ body[data-route="start"] .view { max-width: none; padding: var(--space-lg) var(-
 
 .source-grid.is-pte { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 480px) { .source-grid.is-pte { grid-template-columns: minmax(0, 1fr); } }
-.pte-soon { display: flex; flex-direction: column; gap: var(--space-md); }
+
 
 /* ---- "Hiện cả mục của phần kia" and the tag on an item of the other part (step P1b) ---- */
 .exam-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap-min); color: var(--text-muted); font-weight: 600; cursor: pointer; }
 .exam-toggle input { width: 18px; height: 18px; accent-color: var(--navy-700); }
 .exam-other { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); }
 .exam-add { white-space: nowrap; }
-.dashboard-pte-note { margin-top: var(--space-lg); padding: var(--space-md); border-left: 4px solid var(--teal-500); border-radius: var(--radius); background: var(--surface); color: var(--text-muted); }

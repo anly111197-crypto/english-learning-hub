@@ -253,8 +253,8 @@ test("sentenceFieldsToSave: keeps an existing function and the 'added to the ban
 const empty = () => Object.fromEntries(STORE_NAMES.map((s) => [s, []]));
 const file = (d, over = {}) => ({ app: APP_ID, schemaVersion: SCHEMA_VERSION, exportedAt: "2026-11-30T00:00:00Z", data: d, ...over });
 
-test("the format did not change: schema 3, no store added, sentences ride in `notes`", () => {
-  assert.equal(SCHEMA_VERSION, 3);
+test("sentences ride in `notes` (no store of their own); step P2 later moved the backup format to schema 4 for the PTE stores", () => {
+  assert.equal(SCHEMA_VERSION, 4);
   assert.equal(STORE_NAMES.includes("sentences"), false);
   assert.ok(STORE_NAMES.includes("notes"));
 });

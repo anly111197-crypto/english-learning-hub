@@ -2,7 +2,8 @@
 //   before version 2: create the data stores of schema.js (idempotent, as it always was)
 //   before version 3: create the local-only stores. A database that is already at version 2 gets ONLY this step:
 //                     its data stores and their records are not touched at all.
-//   before version 4: a database at version 2 or 3 gets the data stores it lacks (settings); stores that exist are not opened.
+//   before version 5: a database at version 2, 3 or 4 gets the data stores it lacks (settings, pte_logs, pte_mocks); stores that
+//                     exist are not opened, so their records are not touched at all.
 function createStore(db, name, def) {
   const store = db.createObjectStore(name, { keyPath: def.keyPath });
   for (const ix of def.indexes) store.createIndex(ix.name, ix.keyPath, { unique: ix.unique, multiEntry: ix.multiEntry });
@@ -16,7 +17,7 @@ export function upgradeDb(db, tx, oldVersion, { storeDefs, localStores }) {
         if (!store.indexNames.contains(ix.name)) store.createIndex(ix.name, ix.keyPath, { unique: ix.unique, multiEntry: ix.multiEntry });
       }
     }
-  } else if (oldVersion < 4) {
+  } else if (oldVersion < 5) {
     for (const [name, def] of Object.entries(storeDefs)) {
       if (!db.objectStoreNames.contains(name)) createStore(db, name, def);
     }

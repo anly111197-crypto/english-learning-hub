@@ -1,6 +1,6 @@
 import { addRoute, initRouter, setRouteGuard } from "./router.js";
 import { startView } from "./views/start.js";
-import { pteSoonView } from "./views/pte-soon.js";
+import { ptePracticeView } from "./views/pte-practice.js";
 import { getExam, setExam, examLabel, isExamChosen, routeExam } from "./services/exam.js";
 import { showToast } from "./components/toast.js";
 import { placeholderView } from "./views/placeholder.js";
@@ -30,7 +30,7 @@ const ROUTES = [
   { path: "/vocab/sentences",    key: "sentences",         nav: "vocab",     title: "Câu hay" },
   { path: "/errors",              key: "errors",             nav: "errors",    title: "Grammar Notebook" },
   { path: "/start",              key: "start",              nav: null,        title: "Chọn phần" },
-  { path: "/pte",                key: "pte",                nav: "practice",  title: "PTE Practice (sắp có)" },
+  { path: "/pte",                key: "pte",                nav: "practice",  title: "PTE Practice" },
   { path: "/warmup",              key: "warmup",             nav: null,        title: "Khởi động 15'" },
 ];
 
@@ -45,7 +45,7 @@ const VIEWS = {
   errors: errorsView,
   warmup: warmupView,
   start: startView,
-  pte: pteSoonView,
+  pte: ptePracticeView,
 };
 for (const r of ROUTES) addRoute(r.path, { ...r, view: VIEWS[r.key] ?? placeholderView(r.title) });
 
@@ -87,6 +87,8 @@ function applyExam() {
     btn.querySelector(".exam-switch-name").textContent = label;
     btn.setAttribute("aria-label", `Đang ở phần ${label}. Bấm để đổi phần`);
   }
+  const sub = document.querySelector(".nav-brand-sub");
+  if (sub) sub.textContent = exam === "pte" ? "PTE Academic" : "Cambridge IELTS 10–19";
   const link = document.querySelector('[data-nav="practice"]');
   if (link) {
     const pte = exam === "pte";

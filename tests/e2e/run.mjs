@@ -1914,7 +1914,7 @@ try {
     await realClick("[data-role=sch-save]");
     await sleep(500);
     ok("the schedule is saved locally", (await dbAll("settings")).length === 1);
-    ok("it reaches the Drive file (settings store, schemaVersion 3) after the quiet period", await waitFor(`(() => { const j = JSON.parse(JSON.parse(localStorage.getItem('__fakeFile')).content); return j.schemaVersion === 3 && j.data.settings?.[0]?.key === 'schedule' && j.data.settings[0].minutes === 90; })()`, 9000), JSON.stringify((await driveJson())?.data?.settings));
+    ok("it reaches the Drive file (settings store, schemaVersion 4) after the quiet period", await waitFor(`(() => { const j = JSON.parse(JSON.parse(localStorage.getItem('__fakeFile')).content); return j.schemaVersion === 4 && j.data.settings?.[0]?.key === 'schedule' && j.data.settings[0].minutes === 90; })()`, 9000), JSON.stringify((await driveJson())?.data?.settings));
 
     // "The other machine" saves a newer schedule: pulled by 'Đồng bộ ngay', and the Dashboard shows it
     await setRemote(`(j) => { j.data.settings[0] = { ...j.data.settings[0], examDate: '2027-04-20', minutes: 45, days: [6, 7], updatedAt: new Date(Date.now() + 60000).toISOString() }; }`);
@@ -1934,7 +1934,7 @@ try {
     await waitFor(`document.querySelector('dialog[open] .sync-dialog')`, 3000);
     await clickBtn("Đồng bộ ngay");
     await sleep(1500);
-    ok("an older Drive file is accepted: the local schedule is kept and the file is brought up to schema 3 with it", (await dbAll("settings")).length === 1 && await waitFor(`(() => { const j = JSON.parse(JSON.parse(localStorage.getItem('__fakeFile')).content); return j.schemaVersion === 3 && j.data.settings?.[0]?.minutes === 45; })()`, 9000));
+    ok("an older Drive file is accepted: the local schedule is kept and the file is brought up to schema 4 with it", (await dbAll("settings")).length === 1 && await waitFor(`(() => { const j = JSON.parse(JSON.parse(localStorage.getItem('__fakeFile')).content); return j.schemaVersion === 4 && j.data.settings?.[0]?.minutes === 45; })()`, 9000));
     await closeDialogs();
 
     // A Drive file from a NEWER app: refused with the update instructions, and it is not overwritten
@@ -1981,7 +1981,7 @@ try {
 
     // Local data exists first, so the first-sync backup has something to protect. It is written the way VERSION 2 of the
     // app stored it (a real database at version 2 with old data, tombstone included) and then opened by this version (4):
-    // the upgrade must only add the settings and recordings stores and keep every old record.
+    // the upgrade must only add the settings, PTE and recordings stores and keep every old record.
     await go(BASE + "manifest.json", W, H); // same origin, no app code: nothing has opened the database yet
     await ev(`new Promise((res, rej) => {
       const r = indexedDB.open('elh', 2);
@@ -2020,7 +2020,7 @@ try {
     await waitFor(`document.querySelector('#sync-status .sync-text') && document.querySelector('.dashboard-body')`, 15000);
     await sleep(500);
     const up = await ev(`new Promise(res => { const r = indexedDB.open('elh'); r.onsuccess = () => { const db = r.result; const names = [...db.objectStoreNames]; const out = { version: db.version, stores: names.sort(), counts: {}, rec: {}, idx: {} }; const tx = db.transaction(names); let n = 0; for (const s of names) { const st = tx.objectStore(s); out.idx[s] = [...st.indexNames].sort().join(','); const q = st.getAll(); q.onsuccess = () => { out.counts[s] = q.result.length; out.rec[s] = Object.fromEntries(q.result.map((x) => [x.id ?? x.key, x])); if (++n === names.length) { db.close(); res({ version: out.version, stores: out.stores, counts: out.counts, idx: out.idx, v0: out.rec.vocab['v2-0'], gone: out.rec.vocab['v2-gone'], err: out.rec.errors['e2-0'], att: out.rec.attempts['a2-0'], sub: out.rec.submissions['s2-0'], test: out.rec.tests['15-1'] }); } }; } }; })`);
-    ok("upgrade 2 -> 4: the database is now version 4 and has the 10 old data stores plus 'settings' and 'recordings'", up.version === 4 && up.stores.length === 12 && up.stores.includes("recordings") && up.stores.includes("settings") && up.counts.settings === 0 && ["vocab", "errors", "occurrences", "attempts", "tests", "submissions", "sessions", "exercises", "notebooks", "notes"].every((n) => up.stores.includes(n)), JSON.stringify(up.stores));
+    ok("upgrade 2 -> 5: the database is now version 5 and has the 10 old data stores plus 'settings', 'pte_logs', 'pte_mocks' and 'recordings'", up.version === 5 && up.stores.length === 14 && up.stores.includes("recordings") && up.stores.includes("settings") && up.stores.includes("pte_logs") && up.stores.includes("pte_mocks") && up.counts.settings === 0 && ["vocab", "errors", "occurrences", "attempts", "tests", "submissions", "sessions", "exercises", "notebooks", "notes"].every((n) => up.stores.includes(n)), JSON.stringify(up.stores));
     ok("upgrade: every old record is still there (4 vocab with the tombstone, 1 error, 1 attempt, 1 submission, 1 test, 1 occurrence)", up.counts.vocab === 4 && up.counts.errors === 1 && up.counts.attempts === 1 && up.counts.submissions === 1 && up.counts.tests === 1 && up.counts.occurrences === 1 && up.counts.recordings === 0, JSON.stringify(up.counts));
     ok("upgrade: the old records are unchanged field by field, the tombstone is still a tombstone", up.v0.meaningVi === "cũ 0" && up.v0.box === 2 && up.v0.lemmaPos === "legacyone|" && up.gone.deleted === true && up.err.original === "He go home." && up.err.occurrences === 3 && up.att.rawScore === 31 && up.att.band === 7 && up.sub.text === "old essay text" && up.test.note === "cũ");
     ok("upgrade: the old stores keep their indexes (nothing re-created) and recordings has its own", up.idx.vocab === "box,lemmaPos,nextReview,topic" && up.idx.attempts === "bookTest,skill" && up.idx.recordings === "createdAt,submissionId", JSON.stringify(up.idx));
@@ -2729,7 +2729,7 @@ try {
       const dump = JSON.stringify(b) + JSON.stringify(payload);
       return { backupKeys: Object.keys(b.data).sort().join(','), payloadKeys: Object.keys(payload.data).sort().join(','), rawKeys: Object.keys(raw).sort().join(','), hasName: dump.includes('recordings'), hasAudio: /audio\\/(webm|mp4|ogg)/.test(dump), size: dump.length };
     })()`);
-    ok("backup JSON, the Drive sync payload and exportRaw contain no recordings and no audio", !/recordings/.test(leak.backupKeys + leak.payloadKeys + leak.rawKeys) && leak.backupKeys.split(",").length === 11 && leak.payloadKeys === leak.backupKeys && !leak.hasName && !leak.hasAudio && leak.size < 200000, JSON.stringify(leak));
+    ok("backup JSON, the Drive sync payload and exportRaw contain no recordings and no audio", !/recordings/.test(leak.backupKeys + leak.payloadKeys + leak.rawKeys) && leak.backupKeys.split(",").length === 13 && leak.payloadKeys === leak.backupKeys && !leak.hasName && !leak.hasAudio && leak.size < 200000, JSON.stringify(leak));
 
     // switch "Tự chuyển thành chữ": off on iPhone/iPad by default, the saved choice wins
     const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
@@ -3214,7 +3214,7 @@ try {
       const after = await pick();
       return { schema: b.schemaVersion, stores: Object.keys(b.data).length, names: STORE_NAMES.length, inFile: b.data.notes.filter((n) => n.kind === 'sentence').length, wiped, same: before === after, count: JSON.parse(after).length };
     })()`);
-    ok("backup: schema 3, still 11 stores, the 3 sentences are in the file", rt.schema === 3 && rt.stores === 11 && rt.names === 11 && rt.inFile === 3, JSON.stringify(rt));
+    ok("backup: schema 4, 13 stores (step P2 added pte_logs and pte_mocks), the 3 sentences are in the file", rt.schema === 4 && rt.stores === 13 && rt.names === 13 && rt.inFile === 3, JSON.stringify(rt));
     ok("backup -> wipe -> restore (replace): the sentences come back identical", rt.wiped === 0 && rt.same && rt.count === 3, JSON.stringify(rt));
     const syncCount = await ev(`(async () => {
       const { buildPayload } = await import('./js/services/sync-drive.js');
@@ -3363,8 +3363,8 @@ try {
     // ---- The PTE page for now ----
     await ev(`document.querySelector('[data-nav=practice]').click()`);
     await waitFor(`location.hash === '#/pte'`, 4000);
-    ok("#/pte is the page 'PTE Practice (sắp có)', and its nav item is marked", (await text(".pte-soon .page-title")).startsWith("PTE Practice") && (await text(".pte-soon .page-title")).includes("sắp có") && (await ev(`document.querySelector('[data-nav=practice]').getAttribute('aria-current')`)) === "page");
-    await shot(`${tag}-pte-soon.png`);
+    ok("#/pte is the PTE Practice page (22 question types), and its nav item is marked", await waitFor(`document.querySelectorAll('.pte-card').length === 22`, 6000) && (await text(".pte .page-title")).startsWith("PTE Practice") && (await ev(`document.querySelector('[data-nav=practice]').getAttribute('aria-current')`)) === "page");
+    await shot(`${tag}-pte-practice.png`);
 
     // ---- Reload: no question; a new tab: the question again with PTE highlighted ----
     await send("Page.reload");
@@ -3375,9 +3375,9 @@ try {
     await sleep(1300);
     ok("a new tab (empty session) asks again, with PTE highlighted (the last choice)", (await hash()).startsWith("#/start") && await ev(`document.querySelector('.exam-card.is-last')?.dataset.exam === 'pte'`));
     await realClick(".exam-card[data-exam=pte]");
-    ok("a click on the card works too: it opens the page that was asked for (#/pte)", await waitFor(`location.hash === '#/pte' && document.querySelector('.pte-soon')`, 8000), await hash());
+    ok("a click on the card works too: it opens the page that was asked for (#/pte)", await waitFor(`location.hash === '#/pte' && document.querySelector('.pte')`, 8000), await hash());
     await go(BASE + "#/", W, H);
-    ok("the Dashboard in the PTE part says that PTE Practice, mock scores and the PTE schedule are coming (step P2)", await waitFor(`document.querySelector('[data-role=pte-soon]')`, 8000) && (await text("[data-role=pte-soon]")).includes("sắp có (bước P2)"));
+    ok("the Dashboard in the PTE part is the PTE one: 'Luyện tiếp', the PTE schedule invitation, 4 cards", await waitFor(`document.querySelector('[data-role=pte-next]')`, 8000) && (await count("[data-role=sched-invite]")) === 1 && (await count(".stat-card")) === 4);
     await shot(`${tag}-pte-dashboard.png`);
 
     // ---- Route rules ----
@@ -3398,7 +3398,7 @@ try {
     }
     await go(BASE + "#/", W, H);
     await waitFor(`document.querySelector('[data-role=due-chip]')`, 8000);
-    ok("the 'PTE sắp có' line exists only in the PTE part", (await count("[data-role=pte-soon]")) === 0 && (await count("[data-role=exam-note]")) === 0);
+    ok("the PTE hero exists only in the PTE part", (await count("[data-role=pte-next]")) === 0 && (await count("[data-role=exam-note]")) === 0);
     // the dev page is never sent to the question
     await ev(`sessionStorage.removeItem('elh.examChosen')`);
     await go(BASE + "?dev=1#/dev", W, H);
@@ -3561,7 +3561,7 @@ try {
       const after = await pick();
       return { schema: b.schemaVersion, stores: Object.keys(b.data).length, same: before === after, inPayload: JSON.stringify(payload).includes('"exams":["ielts","pte"]'), hasPte: before.includes('"task":"DI"') && before.includes('["ielts","pte"]') && before.includes('"exam":"pte"') };
     })()`);
-    ok("backup: schema 3 and 11 stores as before; wipe -> restore (replace) returns every label and PTE source identical", rt.schema === 3 && rt.stores === 11 && rt.same && rt.hasPte, JSON.stringify(rt));
+    ok("backup: schema 4 and 13 stores; wipe -> restore (replace) returns every label and PTE source identical", rt.schema === 4 && rt.stores === 13 && rt.same && rt.hasPte, JSON.stringify(rt));
     ok("the Drive payload carries the labels", rt.inPayload);
     await go(BASE + "#/vocab", W, H);
     await waitFor(`document.querySelector('.vocab-head')`, 6000);
@@ -3707,8 +3707,8 @@ try {
     await goPart("pte", "#/");
     await waitFor(`document.querySelector('[data-role=due-chip]')`, 8000);
     const pteDash = await text(".dashboard-body");
-    ok("PTE Dashboard: only the PTE due label (2 words: persuade and the bridge card added to PTE; 2 errors; 1 sentence), the start button, the PTE words and errors cards, the 'sắp có' line", (await text("[data-role=due-chip]")) === "Đến hạn ôn: 2 từ · 2 lỗi · 1 câu hay" && (await text(".hero .btn-hero")).includes("Bắt đầu buổi luyện (khởi động 15 phút)") && (await count(".stat-card")) === 2 && (await text("[data-role=pte-soon]")).includes("PTE Practice, điểm thi thử và lịch PTE sắp có (bước P2)"), await text("[data-role=due-chip]"));
-    ok("PTE Dashboard: no Cambridge hero, schedule, progress or band; the old P1a note is gone", !/cam|lịch học|band|tiến độ|mục tiêu/i.test(pteDash) && (await count("[data-role=exam-note], [data-role=sched-invite], .sched")) === 0, pteDash.replace(/\s+/g, " ").slice(0, 300));
+    ok("PTE Dashboard: only the PTE due label (2 words: persuade and the bridge card added to PTE; 2 errors; 1 sentence), the start button, and the 4 PTE cards", (await text("[data-role=due-chip]")) === "Đến hạn ôn: 2 từ · 2 lỗi · 1 câu hay" && (await text(".hero .btn-hero")).includes("Bắt đầu buổi luyện (khởi động 15 phút)") && (await count(".stat-card")) === 4, await text("[data-role=due-chip]"));
+    ok("PTE Dashboard: no Cambridge hero, progress or band; the schedule is the PTE one", !/cam|band|tiến độ cam/i.test(pteDash) && (await text(".sched .section-title")) === "Lịch học PTE" && (await count("[data-role=exam-note]")) === 0, pteDash.replace(/\s+/g, " ").slice(0, 300));
     ok("PTE Dashboard numbers: 4 PTE words and 3 open PTE errors (mitigate, retell, persuade, bridge; the chart error, e-pte, e-ielts)", (await text(".stat-grid")).includes("4 từ") && (await text(".stat-grid")).includes("3 lỗi"), (await text(".stat-grid")).replace(/\s+/g, " "));
     ok("PTE Dashboard: the 'Hoàn thiện với Claude' card counts the PTE items that wait (3 words + 1 error + 1 sentence = 5)", (await text("[data-role=enrich-card]")).includes("5 mục đang chờ"), await text("[data-role=enrich-card]"));
     if (mobile) ok("390px: the PTE Dashboard has no horizontal overflow", await noOverflow());
@@ -3757,6 +3757,455 @@ try {
     ok("PTE Dashboard after the PTE warm-up: the button says 'Khởi động thêm'", (await text(".hero .btn-hero")).includes("Khởi động thêm"), await text(".hero .btn-hero"));
     await goPart("ielts", "#/vocab");
     console.log(fails === 0 ? "\nALL PASS" : `\n${fails} FAILED`);
+  } else if (scenario === "pte" || scenario === "pte-m") {
+    // Step P2: PTE Practice (#/pte), the PTE Dashboard and its schedule, the two new stores and the backup format 4.
+    // The date is frozen at Tuesday 17/11/2026 (as in the schedule scenarios) so the plan is predictable. Everything the learner
+    // types is typed with the real keyboard; the numbers are read back from the screens and from the database.
+    let fails = 0;
+    const ok = (name, cond, detail = "") => { if (!cond) fails++; console.log(`${cond ? "PASS" : "FAIL"}  ${name}${detail !== "" ? " — " + detail : ""}`); };
+    const mobile = scenario === "pte-m";
+    const tag = mobile ? "pm" : "pd";
+    const [W, H] = mobile ? [390, 844] : [1280, 800];
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: FREEZE_TUESDAY });
+    const keyEv = async (key, { code, vk, text, modifiers = 0 }) => {
+      await send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode: vk, text, modifiers });
+      await send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: vk, modifiers });
+    };
+    const KEYS = { Enter: { code: "Enter", vk: 13, text: "\r" }, Tab: { code: "Tab", vk: 9 }, Escape: { code: "Escape", vk: 27 } };
+    const press = (name) => keyEv(name, KEYS[name]);
+    const typeText = (t) => send("Input.insertText", { text: t });
+    const ev = (e) => evalJs(e);
+    const text = (sel) => ev(`document.querySelector(${JSON.stringify(sel)})?.innerText ?? ''`);
+    const squash = (s) => String(s).replace(/\s+/g, " ").trim();
+    const count = (sel) => ev(`document.querySelectorAll(${JSON.stringify(sel)}).length`);
+    const realClick = async (sel) => {
+      await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) throw new Error('no ' + ${JSON.stringify(sel)}); e.scrollIntoView({ block: 'center' }); return true; })()`);
+      await sleep(300);
+      const r = await ev(`(() => { const b = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: r.x, y: r.y, button: "left", clickCount: 1 });
+      await sleep(350);
+    };
+    const dbRaw = (store) => ev(`new Promise(res => { const r = indexedDB.open('elh'); r.onsuccess = () => { const q = r.result.transaction('${store}').objectStore('${store}').getAll(); q.onsuccess = () => res(q.result); }; })`);
+    const dbLive = async (store) => (await dbRaw(store)).filter((x) => !x.deleted);
+    const putApp = (store, rec) => ev(`import('./js/services/repo.js').then((m) => m.put(${JSON.stringify(store)}, ${JSON.stringify(rec)})).then(() => true)`);
+    const toastText = () => text(".status-line > span");
+    const modalOpen = () => waitFor(`document.querySelector('dialog.modal[open]') && document.activeElement && document.activeElement.closest('dialog.modal')`, 5000);
+    const modalGone = () => waitFor(`!document.querySelector('dialog.modal[open]')`, 5000);
+    const noOverflow = () => ev(`document.documentElement.scrollWidth <= innerWidth`);
+    const setValue = (sel, value) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+    const typeInto = async (sel, value) => { await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.focus(); e.select(); return true; })()`); await typeText(String(value)); };
+    const goPart = async (part, route) => {
+      await ev(`import('./js/services/exam.js').then((m) => m.setExam(${JSON.stringify(part)}))`);
+      await go(BASE + route, W, H);
+      await sleep(900);
+    };
+    const TODAY = "2026-11-17";
+    const YESTERDAY = "2026-11-16";
+    const cards = () => count(".pte-card");
+    const card = (task) => `.pte-card[data-task=${task}]`;
+
+    // ---- A real version 4 database (before the PTE stores) is upgraded by opening the app: nothing in it is touched ----
+    await go(BASE + "manifest.json", W, H); // same origin, no app code: nothing has opened the database yet
+    await ev(`(async () => {
+      const { STORE_DEFS } = await import('./js/services/schema.js');
+      const { LOCAL_STORES } = await import('./js/services/local-schema.js');
+      await new Promise((res, rej) => {
+        const r = indexedDB.open('elh', 4);
+        r.onupgradeneeded = () => {
+          const db = r.result;
+          const mk = (n, d) => { const s = db.createObjectStore(n, { keyPath: d.keyPath }); for (const ix of d.indexes) s.createIndex(ix.name, ix.keyPath, { unique: ix.unique, multiEntry: ix.multiEntry }); };
+          for (const [n, d] of Object.entries(STORE_DEFS)) if (!n.startsWith('pte_')) mk(n, d);
+          for (const [n, d] of Object.entries(LOCAL_STORES)) mk(n, d);
+          const now = new Date().toISOString();
+          const base = { createdAt: now, updatedAt: now, deleted: false };
+          r.transaction.objectStore('vocab').put({ ...base, id: 'v4-0', word: 'legacyfour', lemma: 'legacyfour', lemmaPos: 'legacyfour|', pos: '', meaningVi: 'cũ', box: 3, nextReview: '2030-01-01', topic: '' });
+          r.transaction.objectStore('settings').put({ ...base, key: 'schedule', examDate: '', days: [1, 2, 3, 4, 5], minutes: 60, mode: 'skill', order: 'new' });
+        };
+        r.onsuccess = () => { r.result.close(); res(true); };
+        r.onerror = () => rej(r.error);
+      });
+    })()`);
+    await go(BASE + "#/", W, H);
+    await waitFor(`document.querySelector('.dashboard-body')`, 15000);
+    await sleep(500);
+    const up4 = await ev(`new Promise(res => { const r = indexedDB.open('elh'); r.onsuccess = () => { const db = r.result; const names = [...db.objectStoreNames].sort(); const tx = db.transaction(['vocab', 'settings', 'pte_logs', 'pte_mocks']); const out = { version: db.version, stores: names, vocab: null, sched: null, logs: -1, mocks: -1 }; tx.objectStore('vocab').get('v4-0').onsuccess = (e) => { out.vocab = e.target.result; }; tx.objectStore('settings').get('schedule').onsuccess = (e) => { out.sched = e.target.result; }; tx.objectStore('pte_logs').count().onsuccess = (e) => { out.logs = e.target.result; }; tx.objectStore('pte_mocks').count().onsuccess = (e) => { out.mocks = e.target.result; }; tx.oncomplete = () => { db.close(); res(out); }; }; })`);
+    ok("upgrade 4 -> 5 (a real version 4 database): the app opens it, adds pte_logs and pte_mocks (empty), and leaves the existing records exactly as they were", up4.version === 5 && up4.stores.length === 14 && up4.logs === 0 && up4.mocks === 0 && up4.vocab?.word === "legacyfour" && up4.vocab.box === 3 && up4.sched?.minutes === 60, JSON.stringify([up4.version, up4.stores.length, up4.logs, up4.mocks, up4.vocab?.word]));
+
+    // ---- An IELTS schedule and an IELTS attempt exist first: they must come out of everything below unchanged ----
+    await go(BASE + "#/", W, H);
+    await waitFor(`document.querySelector('[data-role=due-chip]')`, 8000);
+    const ieltsSchedule = { key: "schedule", examDate: "", days: [1, 2, 3, 4, 5], minutes: 60, mode: "skill", order: "new" };
+    await putApp("settings", ieltsSchedule);
+    await putApp("attempts", { id: "a-ielts-1", book: 19, test: 1, skill: "L", date: YESTERDAY, rawScore: 30, band: 7 });
+    await go(BASE + "#/", W, H);
+    await send("Page.reload");
+    await sleep(1300);
+    await waitFor(`document.querySelector('[data-role=sched]')`, 8000);
+    const ieltsDash = async () => ({ cards: squash(await text(".stat-grid")), sched: squash(await text("[data-role=sched]")), chip: squash(await text("[data-role=due-chip]")), hero: squash(await text(".hero")) });
+    const ieltsBefore = await ieltsDash();
+    const ieltsRecord = (await dbRaw("settings")).find((s) => s.key === "schedule");
+    ok("IELTS Dashboard first: the Cambridge schedule and cards are there", ieltsBefore.sched.includes("Lịch học") && /tiến độ cam/i.test(ieltsBefore.cards) && ieltsBefore.sched.includes("Cam"), ieltsBefore.sched.slice(0, 100));
+
+    // ---- PTE Practice: the grid ----
+    await goPart("pte", "#/pte");
+    await waitFor(`document.querySelectorAll('.pte-card').length === 22`, 8000);
+    ok("#/pte: 22 question types in 3 groups (Speaking & Writing 9, Reading 5, Listening 8), no Cambridge matrix", (await cards()) === 22 && (await ev(`[...document.querySelectorAll('.pte-group')].map((g) => g.dataset.part + ':' + g.querySelectorAll('.pte-card').length).join()`)) === "SW:9,R:5,L:8" && (await count(".matrix, .test-cell")) === 0);
+    ok("a type that was never practised says so; each card has 'Ghi buổi luyện' and '+ Ghi nhanh cho dạng này' (no 'Luyện trong app' yet)", (await text(`${card("DI")} [data-role=pte-count]`)) === "Đã luyện 0 lần" && (await text(`${card("DI")} [data-role=pte-last]`)) === "Chưa luyện" && (await text(`${card("DI")} [data-role=pte-log]`)) === "Ghi buổi luyện" && (await text(`${card("DI")} [data-role=pte-quick]`)).includes("Ghi nhanh cho dạng này") && !(await text(".pte")).includes("Luyện trong app"));
+    ok("the filter buttons: Tất cả / Chưa luyện / 'Điểm thấp (dưới 60%)'", (await text("[data-role=pte-filter-low]")) === "Điểm thấp (dưới 60%)" && (await text("[data-role=pte-filter-new]")) === "Chưa luyện");
+    await realClick("[data-role=pte-filter-low]");
+    ok("'Điểm thấp' with nothing practised shows no card", (await cards()) === 0 && (await text(".pte-groups")).includes("Không có dạng câu nào khớp"));
+    await realClick("[data-role=pte-filter-all]");
+    ok("the page does not scroll sideways", await noOverflow());
+    await shot(`${tag}-pte-grid.png`);
+
+    // ---- Ghi buổi luyện with the keyboard ----
+    await realClick(`${card("DI")} [data-role=pte-log]`);
+    await modalOpen();
+    ok("the form opens with the card's type selected, today's date and 1 item", (await ev(`document.getElementById('pl-task').value`)) === "DI" && (await ev(`document.getElementById('pl-date').value`)) === TODAY && (await ev(`document.getElementById('pl-items').value`)) === "1" && (await text(".modal-title")) === "Ghi buổi luyện");
+    if (mobile) ok("390px: the practice form fits the screen", await noOverflow() && await ev(`(() => { const r = document.querySelector('dialog.modal').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })()`));
+    await shot(`${tag}-pte-log-form.png`);
+    // checks: nothing is saved on a mistake
+    await setValue("#pl-task", "");
+    await press("Enter");
+    await sleep(300);
+    ok("no type -> 'Chọn dạng câu' under the field, nothing saved", (await text("[data-error=task]")).includes("Chọn dạng câu") && (await dbLive("pte_logs")).length === 0);
+    await setValue("#pl-task", "DI");
+    await typeInto("#pl-raw", "3");
+    await press("Enter");
+    await sleep(300);
+    ok("a raw score without the maximum is refused with a message", (await text("[data-error=scoreRaw]")).includes("Nhập đủ") && (await dbLive("pte_logs")).length === 0);
+    await setValue("#pl-date", "2026-11-18");
+    await typeInto("#pl-max", "4");
+    await press("Enter");
+    await sleep(300);
+    ok("a date in the future is refused", (await text("[data-error=date]")).includes("tương lai") && (await dbLive("pte_logs")).length === 0);
+    await setValue("#pl-date", TODAY);
+    await typeInto("#pl-items", "2");
+    await typeInto("#pl-ref", "Mock 1");
+    await press("Enter");
+    await modalGone();
+    await sleep(500);
+    let logs = await dbLive("pte_logs");
+    ok("log 1 saved: DI, 2 items, 3/4 -> 75 %, ref Mock 1, dated today, toast 'Đã ghi buổi luyện.'", logs.length === 1 && logs[0].task === "DI" && logs[0].items === 2 && logs[0].scoreRaw === 3 && logs[0].scoreMax === 4 && logs[0].scorePct === 75 && logs[0].ref === "Mock 1" && logs[0].date === TODAY && (await toastText()) === "Đã ghi buổi luyện.", JSON.stringify(logs[0]));
+    ok("the card is updated at once: 'Đã luyện 1 lần', 'Gần nhất: 17/11 · 75%'", (await text(`${card("DI")} [data-role=pte-count]`)) === "Đã luyện 1 lần" && (await text(`${card("DI")} [data-role=pte-last]`)) === "Gần nhất: 17/11 · 75%" && (await count(`${card("DI")} [data-role=pte-avg]`)) === 0);
+    // log 2: only a percentage
+    await realClick(`${card("DI")} [data-role=pte-log]`);
+    await modalOpen();
+    await typeInto("#pl-pct", "40");
+    await press("Enter");
+    await modalGone();
+    await sleep(500);
+    // log 3: another type
+    await realClick("[data-role=pte-log-new]");
+    await modalOpen();
+    ok("'+ Ghi buổi luyện' at the top opens it with no type chosen", (await ev(`document.getElementById('pl-task').value`)) === "");
+    await setValue("#pl-task", "WE");
+    await typeInto("#pl-pct", "70");
+    await typeInto("#pl-min", "20");
+    await press("Enter");
+    await modalGone();
+    await sleep(500);
+    logs = await dbLive("pte_logs");
+    ok("3 logs over 2 types; log 2 holds 40 % only (no raw / max), log 3 holds 70 % and 20 minutes", logs.length === 3 && logs.filter((l) => l.task === "DI").length === 2 && logs.find((l) => l.scorePct === 40).scoreRaw === null && logs.find((l) => l.task === "WE").durationMin === 20, JSON.stringify(logs.map((l) => [l.task, l.scorePct])));
+    ok("DI: 'Đã luyện 2 lần', the latest is 40 %, average of the 2 = 58 % and the tag 'Điểm thấp'; WE: 1 time, 70 %, no average yet", (await text(`${card("DI")} [data-role=pte-count]`)) === "Đã luyện 2 lần" && (await text(`${card("DI")} [data-role=pte-last]`)) === "Gần nhất: 17/11 · 40%" && (await text(`${card("DI")} [data-role=pte-avg]`)).includes("58%") && (await text(`${card("DI")} [data-role=pte-avg]`)).includes("Điểm thấp") && (await text(`${card("WE")} [data-role=pte-last]`)) === "Gần nhất: 17/11 · 70%" && (await count(`${card("WE")} [data-role=pte-avg]`)) === 0);
+    await realClick("[data-role=pte-filter-low]");
+    ok("'Điểm thấp' now shows only Describe Image", (await cards()) === 1 && (await count(card("DI"))) === 1);
+    await realClick("[data-role=pte-filter-new]");
+    ok("'Chưa luyện' shows the 20 types that were never practised", (await cards()) === 20 && (await count(card("DI"))) === 0 && (await count(card("WE"))) === 0);
+    await realClick("[data-role=pte-filter-all]");
+    ok("the recent list shows the 3 logs with edit and delete", (await count("[data-role=pte-logs] .pte-log")) === 3 && (await count("[data-role=pte-log-edit]")) === 3 && (await count("[data-role=pte-log-delete]")) === 3);
+
+    // ---- Edit and delete a log ----
+    await realClick(`${card("RA")} [data-role=pte-log]`);
+    await modalOpen();
+    await typeInto("#pl-items", "5");
+    await press("Enter");
+    await modalGone();
+    await sleep(500);
+    const raLog = (await dbLive("pte_logs")).find((l) => l.task === "RA");
+    await realClick(`.pte-log[data-id="${raLog.id}"] [data-role=pte-log-edit]`);
+    await modalOpen();
+    ok("'Sửa' opens the form with the saved values", (await text(".modal-title")) === "Sửa buổi luyện" && (await ev(`document.getElementById('pl-task').value`)) === "RA" && (await ev(`document.getElementById('pl-items').value`)) === "5");
+    await typeInto("#pl-items", "6");
+    await press("Enter");
+    await modalGone();
+    await sleep(500);
+    const raEdited = (await dbLive("pte_logs")).find((l) => l.id === raLog.id);
+    ok("the edit changed that record in place (same id, createdAt kept, 6 items)", raEdited.items === 6 && raEdited.createdAt === raLog.createdAt && (await dbLive("pte_logs")).length === 4 && (await toastText()) === "Đã sửa buổi luyện.");
+    await realClick(`.pte-log[data-id="${raLog.id}"] [data-role=pte-log-delete]`);
+    await modalOpen();
+    await ev(`[...document.querySelectorAll('dialog.modal button')].find((b) => b.textContent === 'Xoá').click()`);
+    await sleep(600);
+    const raRaw = (await dbRaw("pte_logs")).find((l) => l.id === raLog.id);
+    ok("'Xoá' asks first, then marks the record deleted (a tombstone for sync); the card goes back to 0 times", raRaw.deleted === true && (await dbLive("pte_logs")).length === 3 && (await text(`${card("RA")} [data-role=pte-count]`)) === "Đã luyện 0 lần");
+
+    // ---- "+ Ghi nhanh cho dạng này" ----
+    await realClick(`${card("WE")} [data-role=pte-quick]`);
+    await modalOpen();
+    ok("Ghi nhanh opens with the PTE source filled in: Write Essay", (await text(".modal-title")) === "Ghi nhanh · PTE" && (await ev(`document.getElementById('qc-task').value`)) === "WE");
+    await press("Escape");
+    await modalGone();
+
+    // ---- Mock tests ----
+    await realClick("[data-role=pte-mock-new]");
+    await modalOpen();
+    ok("'Thi thử' form: date today and the five scores; focus on Overall", (await text(".modal-title")) === "Thi thử" && (await ev(`document.getElementById('pm-date').value`)) === TODAY && (await ev(`document.activeElement.id`)) === "pm-overall");
+    if (mobile) ok("390px: the mock form fits the screen", await noOverflow() && await ev(`(() => { const r = document.querySelector('dialog.modal').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })()`));
+    await shot(`${tag}-pte-mock-form.png`);
+    await typeInto("#pm-overall", "9");
+    await typeInto("#pm-L", "70");
+    await typeInto("#pm-R", "60");
+    await typeInto("#pm-S", "80");
+    await typeInto("#pm-W", "55");
+    await press("Enter");
+    await sleep(300);
+    ok("Overall 9 is refused (10 to 90), nothing saved", (await text("[data-error=overall]")).includes("10 đến 90") && (await dbLive("pte_mocks")).length === 0);
+    await typeInto("#pm-overall", "66");
+    await typeInto("#pm-ref", "Mock A");
+    await press("Enter");
+    await modalGone();
+    await sleep(500);
+    let mocks = await dbLive("pte_mocks");
+    ok("mock 1 saved with Overall typed in (66, not the mean 66.25)", mocks.length === 1 && mocks[0].overall === 66 && mocks[0].L === 70 && mocks[0].R === 60 && mocks[0].S === 80 && mocks[0].W === 55 && mocks[0].ref === "Mock A" && mocks[0].date === TODAY, JSON.stringify(mocks[0]));
+    await realClick("[data-role=pte-mock-new]");
+    await modalOpen();
+    await setValue("#pm-date", YESTERDAY);
+    for (const [f, v] of [["overall", "58"], ["L", "60"], ["R", "55"], ["S", "62"], ["W", "50"]]) await typeInto(`#pm-${f}`, v);
+    await press("Enter");
+    await modalGone();
+    await sleep(500);
+    ok("the table lists the mocks newest first: Overall 66 (17/11) then 58 (16/11)", (await ev(`[...document.querySelectorAll('[data-role=pte-mocks] tbody tr')].map((r) => r.children[0].textContent + ':' + r.children[1].textContent).join()`)) === "17/11/2026:66,16/11/2026:58");
+    const mock2 = (await dbLive("pte_mocks")).find((m) => m.overall === 58);
+    await realClick(`tr[data-id="${mock2.id}"] [data-role=pte-mock-edit]`);
+    await modalOpen();
+    ok("'Sửa' on a mock opens it with its values", (await text(".modal-title")) === "Sửa lần thi thử" && (await ev(`document.getElementById('pm-overall').value`)) === "58" && (await ev(`document.getElementById('pm-date').value`)) === YESTERDAY);
+    await typeInto("#pm-overall", "60");
+    await press("Enter");
+    await modalGone();
+    await sleep(500);
+    ok("edited in place (60), still 2 mocks", (await dbLive("pte_mocks")).length === 2 && (await dbLive("pte_mocks")).find((m) => m.id === mock2.id).overall === 60);
+    await realClick("[data-role=pte-mock-new]");
+    await modalOpen();
+    for (const [f, v] of [["overall", "40"], ["L", "40"], ["R", "40"], ["S", "40"], ["W", "40"]]) await typeInto(`#pm-${f}`, v);
+    await press("Enter");
+    await modalGone();
+    await sleep(500);
+    const mock3 = (await dbLive("pte_mocks")).find((m) => m.overall === 40);
+    await realClick(`tr[data-id="${mock3.id}"] [data-role=pte-mock-delete]`);
+    await modalOpen();
+    await ev(`[...document.querySelectorAll('dialog.modal button')].find((b) => b.textContent === 'Xoá').click()`);
+    await sleep(600);
+    ok("a mock is deleted softly (tombstone); 2 remain", (await dbRaw("pte_mocks")).find((m) => m.id === mock3.id).deleted === true && (await dbLive("pte_mocks")).length === 2 && (await count("[data-role=pte-mocks] tbody tr")) === 2);
+    if (mobile) ok("390px: the mock table scrolls inside its box, the page does not scroll sideways", await noOverflow());
+    await shot(`${tag}-pte-mocks.png`);
+
+    // ---- PTE Dashboard before any schedule ----
+    await goPart("pte", "#/");
+    await waitFor(`document.querySelector('[data-role=pte-next]')`, 8000);
+    ok("PTE Dashboard hero: 'Luyện tiếp: Read Aloud' (first type never practised) and why", (await text("[data-role=pte-next]")) === "Luyện tiếp: Read Aloud" && (await text(".hero-reason")) === "Chưa luyện bao giờ" && (await text("[data-role=due-chip]")) === "Đến hạn ôn: 0 từ · 0 lỗi" && (await text(".hero .btn-hero")).includes("Bắt đầu buổi luyện (khởi động 15 phút)"), await text(".hero"));
+    const pteCards = squash(await text(".stat-grid"));
+    ok("4 cards: Mock gần nhất 66 (target 65 reached), Đã luyện 2/22 dạng · 1 buổi tuần này, Từ vựng 0, Lỗi 0", (await count(".stat-card")) === 4 && /MOCK GẦN NHẤT 66 Overall L 70 R 60 S 80 W 55/i.test(pteCards) && (await text("[data-role=pte-target]")) === "Mục tiêu 65 · Đã đạt mục tiêu" && /ĐÃ LUYỆN 2\/22 dạng/i.test(pteCards) && (await text("[data-role=pte-week]")) === "1 buổi tuần này" && /TỪ VỰNG ĐÃ LƯU 0 từ/i.test(pteCards), pteCards);
+    ok("no Cambridge hero, progress or band on the PTE Dashboard; the schedule is the PTE one and invites to set it up", !/cam\b|\bband\b|tiến độ cam/i.test(squash(await text(".dashboard-body"))) && (await text(".sched .section-title")) === "Lịch học PTE" && (await count("[data-role=sched-invite]")) === 1);
+    const act = await ev(`[...document.querySelectorAll('[data-role=pte-activity] .activity-item')].map((a) => a.dataset.kind)`);
+    ok("recent activity gathers the practice logs and the mocks (newest first, at most 5): 3 logs + 2 mocks", act.length === 5 && act.filter((k) => k === "pte-log").length === 3 && act.filter((k) => k === "pte-mock").length === 2, JSON.stringify(act));
+    ok("Cambridge attempts do not appear in the PTE activity", !(await text("[data-role=pte-activity]")).includes("Cam 19"));
+    if (mobile) ok("390px: the PTE Dashboard does not scroll sideways", await noOverflow());
+    await shot(`${tag}-pte-dashboard.png`);
+
+    // ---- Cài đặt lịch PTE ----
+    await realClick("[data-role=sch-settings]");
+    await waitFor(`document.querySelector('dialog[open] #schedule-form')`, 4000);
+    ok("the dialog is the PTE one: title 'Cài đặt lịch PTE', a target (65 by default), no session kind and no book order", (await text(".modal-title")) === "Cài đặt lịch PTE" && (await ev(`document.getElementById('sch-target').value`)) === "65" && (await count("input[name=sch-mode], input[name=sch-order]")) === 0 && (await ev(`document.getElementById('sch-minutes').value`)) === "60" && (await ev(`[...document.querySelectorAll('.sch-day input')].filter((b) => b.checked).map((b) => b.dataset.day).join()`)) === "1,2,3,4,5");
+    if (mobile) ok("390px: the schedule dialog fits the screen", await noOverflow() && await ev(`(() => { const r = document.querySelector('dialog.modal').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })()`));
+    await typeInto("#sch-minutes", "20");
+    await typeInto("#sch-target", "5");
+    await setValue("#sch-exam", "2026-11-10");
+    await press("Enter");
+    await sleep(300);
+    ok("mistakes are named and nothing is saved: minutes under 30, target under 10, exam date in the past", (await text("[data-error=minutes]")).includes("tối thiểu 30") && (await text("[data-error=target]")).includes("10 đến 90") && (await text("[data-error=examDate]")).includes("quá khứ") && !(await dbRaw("settings")).some((s) => s.key === "schedule-pte"));
+    await typeInto("#sch-minutes", "60");
+    await typeInto("#sch-target", "70");
+    await setValue("#sch-exam", "2026-11-27");
+    await press("Enter");
+    await modalGone();
+    await sleep(700);
+    const pteRecord = (await dbRaw("settings")).find((s) => s.key === "schedule-pte");
+    ok("saved in settings key 'schedule-pte' (target 70, exam 27/11, Mon-Fri, 60 minutes); the IELTS record 'schedule' is untouched", pteRecord && pteRecord.target === 70 && pteRecord.examDate === "2026-11-27" && pteRecord.days.join() === "1,2,3,4,5" && pteRecord.minutes === 60 && JSON.stringify((await dbRaw("settings")).find((s) => s.key === "schedule")) === JSON.stringify(ieltsRecord) && (await toastText()) === "Đã lưu lịch PTE.", JSON.stringify(pteRecord));
+    await waitFor(`document.querySelector('[data-role=sched-today]')`, 6000);
+    ok("Hôm nay · T3 17/11: Khởi động 15' + Read Aloud, Repeat Sentence, Describe Image (15' each, 60 minutes); plan from the logs BEFORE today, so Describe Image is already ticked but the plan did not move", (await text("[data-role=sched-today]")).includes("Hôm nay · T3 17/11") && (await text("[data-role=sched-warmup]")).includes("Khởi động 15'") && (await ev(`[...document.querySelectorAll('.sched-today .sched-item:not(.sched-warm)')].map((i) => i.dataset.task + ':' + i.dataset.done).join()`)) === "RA:false,RS:false,DI:true" && (await text("[data-role=sched-note]")).includes("Khoảng 60 phút"), squash(await text("[data-role=sched-today]")));
+    ok("the start button opens the first open type", (await ev(`document.querySelector('[data-role=sched-start]').getAttribute('href')`)) === "#/pte?task=RA");
+    const strip = async (date) => squash(await text(`.sched-day[data-date='${date}']`));
+    ok("the 7 days: Mon (a mock was written down: ✓, 'Thi thử'), Tue today, Wed RL ASQ SGD, Thu RTS SWT (Write Essay 20' does not fit), Fri WE RFIB, weekend off", (await ev(`document.querySelector(".sched-day[data-date='2026-11-16']").dataset.state`)) === "done" && (await strip("2026-11-16")).includes("Thi thử") && (await ev(`document.querySelector(".sched-day[data-date='2026-11-17']").dataset.state`)) === "today" && (await strip("2026-11-18")).includes("RL · ASQ · SGD") && (await strip("2026-11-19")).includes("RTS · SWT") && !(await strip("2026-11-19")).includes("WE") && (await strip("2026-11-20")).includes("WE · RFIB") && (await ev(`[...document.querySelectorAll('.sched-day')].map((d) => d.dataset.state).join()`)) === "done,today,planned,planned,planned,off,off", await ev(`[...document.querySelectorAll('.sched-day')].map((d) => d.dataset.state).join()`));
+    ok("progress line: 'Đã luyện 2/22 dạng · còn 8 buổi đến ngày thi (27/11/2026)'", squash(await text("[data-role=sched-progress]")) === "Đã luyện 2/22 dạng · còn 8 buổi đến ngày thi (27/11/2026)", squash(await text("[data-role=sched-progress]")));
+    ok("the hero and the cards use the new target: 'Mục tiêu 70 · còn thiếu 4'", (await text("[data-role=pte-target]")) === "Mục tiêu 70 · còn thiếu 4", await text("[data-role=pte-target]"));
+    if (mobile) ok("390px: the schedule has no horizontal overflow and the start button is at least 44px high", await noOverflow() && await ev(`document.querySelector('[data-role=sched-start]').getBoundingClientRect().height >= 44`));
+    await shot(`${tag}-pte-schedule.png`);
+    await realClick("[data-role=sched-start]");
+    ok("'Bắt đầu' opens the card of that type on #/pte (highlighted)", await waitFor(`location.hash === '#/pte?task=RA' && document.querySelector('.pte-card[data-task=RA][data-focus=true]')`, 6000));
+
+    await goPart("pte", "#/");
+    await waitFor(`document.querySelector('[data-role=sched-progress]')`, 8000);
+    await realClick("[data-role=sch-settings]");
+    await waitFor(`document.querySelector('dialog[open] #schedule-form')`, 4000);
+    ok("the dialog shows what was saved (target 70, exam 2026-11-27, 60 minutes)", (await ev(`document.getElementById('sch-target').value`)) === "70" && (await ev(`document.getElementById('sch-exam').value`)) === "2026-11-27");
+    await setValue("#sch-exam", "");
+    await ev(`document.querySelectorAll('.sch-day input').forEach((b) => { if (b.checked !== ['1','3'].includes(b.dataset.day)) b.click(); })`);
+    await realClick("[data-role=sch-save]");
+    await modalGone();
+    await sleep(700);
+    ok("no exam date: the progress line has no 'còn ... buổi' part; study days Mon and Wed only -> Tuesday is a rest day with the next session", squash(await text("[data-role=sched-progress]")) === "Đã luyện 2/22 dạng" && (await ev(`document.querySelector('[data-role=sched-today]').dataset.state`)) === "rest" && (await text("[data-role=sched-today]")).includes("Hôm nay nghỉ") && (await text("[data-role=sched-next]")).startsWith("Buổi kế tiếp: T4 18/11"), squash(await text("[data-role=sched-today]")));
+    ok("still one 'schedule-pte' record (updated in place) and the IELTS record is unchanged", (await dbRaw("settings")).filter((s) => s.key === "schedule-pte").length === 1 && JSON.stringify((await dbRaw("settings")).find((s) => s.key === "schedule")) === JSON.stringify(ieltsRecord));
+
+    // ---- Back in IELTS: nothing changed ----
+    await goPart("ielts", "#/");
+    await waitFor(`document.querySelector('[data-role=sched]')`, 8000);
+    const ieltsAfter = await ieltsDash();
+    ok("IELTS Dashboard after all the PTE work: the cards, the Cambridge schedule, the due label and the hero are exactly as before", JSON.stringify(ieltsAfter) === JSON.stringify(ieltsBefore), JSON.stringify(ieltsAfter).slice(0, 200));
+    ok("the PTE records are in no IELTS list: the IELTS activity has no PTE line", (await count(".activity-item[data-kind^=pte]")) === 0);
+    await goPart("ielts", "#/pte");
+    await sleep(600);
+    ok("#/pte belongs to the PTE part: opening it from IELTS switches the part (with a message)", (await ev(`localStorage.getItem('elh.exam')`)) === "pte" && (await toastText()).includes("Đã chuyển sang phần PTE"));
+    await goPart("ielts", "#/");
+
+    // ---- Backup format 4 ----
+    const rt = await ev(`(async () => {
+      const { buildBackup, importData } = await import('./js/services/backup.js');
+      const { exportRaw, clearAll } = await import('./js/services/repo.js');
+      const { buildPayload } = await import('./js/services/sync-drive.js');
+      const pick = async () => { const r = await exportRaw(); return JSON.stringify({ l: r.pte_logs.sort((a, b) => a.id.localeCompare(b.id)), m: r.pte_mocks.sort((a, b) => a.id.localeCompare(b.id)), s: r.settings.sort((a, b) => a.key.localeCompare(b.key)) }); };
+      const b = await buildBackup();
+      const before = await pick();
+      const payload = buildPayload(await exportRaw());
+      await clearAll();
+      const wiped = (await exportRaw()).pte_logs.length;
+      await importData(JSON.parse(JSON.stringify(b)), 'replace', { autoBackup: false });
+      const after = await pick();
+      return { schema: b.schemaVersion, stores: Object.keys(b.data).length, logs: b.data.pte_logs.length, mocks: b.data.pte_mocks.length, tomb: b.data.pte_logs.filter((x) => x.deleted).length, setKeys: b.data.settings.map((s) => s.key).sort().join(), wiped, same: before === after, inPayload: payload.data.pte_logs.length === b.data.pte_logs.length && payload.schemaVersion === 4 };
+    })()`);
+    ok("backup: schema 4, 13 stores; the 4 logs (one deleted, a tombstone) and 3 mocks (one deleted) and both schedule records are in the file", rt.schema === 4 && rt.stores === 13 && rt.logs === 4 && rt.tomb === 1 && rt.mocks === 3 && rt.setKeys === "schedule,schedule-pte", JSON.stringify(rt));
+    ok("backup -> wipe -> restore (replace): the PTE stores and the settings come back identical; the Drive payload is schema 4 with them", rt.wiped === 0 && rt.same && rt.inPayload, JSON.stringify(rt));
+    const old3 = { app: "english-learning-hub", schemaVersion: 3, exportedAt: "2026-11-01T00:00:00Z", data: {
+      attempts: [{ id: "old-att", book: 12, test: 2, skill: "R", date: "2026-10-30", rawScore: 30, band: 7, createdAt: "2026-10-30T00:00:00Z", updatedAt: "2026-10-30T00:00:00Z", deleted: false }],
+      settings: [{ key: "schedule", examDate: "", days: [6], minutes: 90, mode: "test", order: "old", createdAt: "2026-10-30T00:00:00Z", updatedAt: "2026-10-30T00:00:00Z", deleted: false }],
+    } };
+    const m3 = await ev(`(async () => {
+      const { importData } = await import('./js/services/backup.js');
+      const { exportRaw } = await import('./js/services/repo.js');
+      await importData(${JSON.stringify(old3)}, 'merge', { autoBackup: false });
+      const r = await exportRaw();
+      return { att: r.attempts.map((a) => a.id).sort().join(), logs: r.pte_logs.length, mocks: r.pte_mocks.length, keys: r.settings.map((s) => s.key).sort().join() };
+    })()`);
+    ok("a schema 3 backup (no PTE stores) merges in: its attempt arrives, the PTE data on this device stays", m3.att.includes("old-att") && m3.logs === 4 && m3.mocks === 3 && m3.keys.includes("schedule-pte"), JSON.stringify(m3));
+    const r3 = await ev(`(async () => {
+      const { importData } = await import('./js/services/backup.js');
+      const { exportRaw } = await import('./js/services/repo.js');
+      await importData(${JSON.stringify(old3)}, 'replace', { autoBackup: false });
+      const r = await exportRaw();
+      return { att: r.attempts.map((a) => a.id).join(), logs: r.pte_logs.length, mocks: r.pte_mocks.length, sched: r.settings.map((s) => s.key).join() };
+    })()`);
+    ok("restoring a schema 3 file with 'replace' works (the PTE stores come back empty, as that file has none)", r3.att === "old-att" && r3.logs === 0 && r3.mocks === 0 && r3.sched === "schedule", JSON.stringify(r3));
+    const tooNew = await ev(`(async () => {
+      const { importData } = await import('./js/services/backup.js');
+      try { await importData({ app: 'english-learning-hub', schemaVersion: 5, data: {} }, 'merge', { autoBackup: false }); return 'accepted'; } catch (e) { return e.message; }
+    })()`);
+    ok("a schema 5 file is refused with the 'mới hơn app này' message", String(tooNew).includes("mới hơn app này"), String(tooNew).slice(0, 100));
+    console.log(fails === 0 ? "\nALL PASS" : `\n${fails} FAILED`);
+  } else if (scenario === "pte-sync") {
+    // The PTE stores (pte_logs, pte_mocks) and the "schedule-pte" settings travel through Google Drive like the other data
+    // (FAKE sign-in and FAKE Drive, as in "sync" and "schedule-sync"): the file is schema 4, a newer record from "the other machine"
+    // wins, a deleted one is a tombstone, a file of an older app (schema 3, no PTE stores) is accepted, a newer one is refused.
+    let fails = 0;
+    const ok = (name, cond, detail = "") => { if (!cond) fails++; console.log(`${cond ? "PASS" : "FAIL"}  ${name}${detail !== "" ? " — " + detail : ""}`); };
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: FAKE_DRIVE });
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: FREEZE_TUESDAY });
+    const W = 1280, H = 800;
+    const ev = (e) => evalJs(e);
+    const text = (sel) => ev(`document.querySelector(${JSON.stringify(sel)})?.innerText ?? ''`);
+    const count = (sel) => ev(`document.querySelectorAll(${JSON.stringify(sel)}).length`);
+    const squash = (s) => String(s).replace(/\s+/g, " ").trim();
+    const statusSel = "#sync-status .sync-text";
+    const status = () => ev(`document.querySelector(${JSON.stringify(statusSel)})?.textContent ?? null`);
+    const waitStatus = (starts, ms = 12000) => waitFor(`document.querySelector(${JSON.stringify(statusSel)})?.textContent.startsWith(${JSON.stringify(starts)})`, ms);
+    const realClick = async (sel) => {
+      const r = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) throw new Error('no ' + ${JSON.stringify(sel)}); e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: r.x, y: r.y, button: "left", clickCount: 1 });
+    };
+    const dlgBtn = (label) => ev(`(() => { const b = [...document.querySelectorAll('dialog[open] button')].filter((x) => x.textContent.trim() === ${JSON.stringify(label)}).at(-1); if (!b) return null; document.querySelectorAll('[data-e2e]').forEach((x) => delete x.dataset.e2e); b.dataset.e2e = 'x'; return 'dialog[open] button[data-e2e]'; })()`);
+    const clickBtn = async (label) => { const sel = await dlgBtn(label); if (!sel) throw new Error("no dialog button " + label); await realClick(sel); await sleep(300); };
+    const closeDialogs = () => ev(`document.querySelectorAll('dialog[open]').forEach((d) => d.close())`);
+    const dbRaw = (store) => ev(`new Promise(res => { const r = indexedDB.open('elh'); r.onsuccess = () => { const q = r.result.transaction('${store}').objectStore('${store}').getAll(); q.onsuccess = () => res(q.result); }; })`);
+    const dbLive = async (store) => (await dbRaw(store)).filter((x) => !x.deleted);
+    const putApp = (store, rec) => ev(`import('./js/services/repo.js').then((m) => m.put(${JSON.stringify(store)}, ${JSON.stringify(rec)})).then(() => true)`);
+    const driveFile = () => ev(`JSON.parse(localStorage.getItem('__fakeFile') || 'null')`);
+    const driveJson = async () => { const f = await driveFile(); return f ? JSON.parse(f.content) : null; };
+    const setRemote = (fn) => ev(`(() => { const f = JSON.parse(localStorage.getItem('__fakeFile')); const j = JSON.parse(f.content); (${fn})(j); f.content = JSON.stringify(j); f.modifiedTime = new Date(Date.now() + 5000).toISOString(); localStorage.setItem('__fakeFile', JSON.stringify(f)); })()`);
+    const syncNow = async ({ keepOpen = false } = {}) => {
+      await realClick("#sync-status .sync-line");
+      await waitFor(`document.querySelector('dialog[open] .sync-dialog')`, 3000);
+      await clickBtn("Đồng bộ ngay");
+      await sleep(1500);
+      if (!keepOpen) await closeDialogs();
+    };
+    const future = (min) => new Date(Date.now() + min * 60000).toISOString();
+
+    await go(BASE + "manifest.json", W, H);
+    await ev(`localStorage.clear()`);
+    await go(BASE + "#/", W, H);
+    await waitFor(`document.querySelector('#sync-status .sync-text') && document.querySelector('.dashboard-body .hero')`, 15000);
+    await ev(`import('./js/services/exam.js').then((m) => m.setExam('pte'))`);
+    await realClick("#sync-status .sync-line");
+    await waitFor(`document.querySelector('dialog[open] .sync-dialog')`, 3000);
+    await clickBtn("Kết nối Google Drive");
+    ok("connected and synced", await waitStatus("Đã đồng bộ"), await status());
+    await closeDialogs();
+
+    // ---- This machine: PTE data written the way the forms write it ----
+    const log = (id, task, date, extra = {}) => ({ id, task, date, items: 1, scoreRaw: null, scoreMax: null, scorePct: null, durationMin: null, ref: "", note: "", ...extra });
+    await putApp("pte_logs", log("log-di", "DI", "2026-11-17", { scorePct: 70, items: 2 }));
+    await putApp("pte_logs", log("log-we", "WE", "2026-11-16", { scorePct: 55 }));
+    await putApp("pte_mocks", { id: "mock-1", date: "2026-11-15", overall: 63, L: 60, R: 65, S: 70, W: 58, ref: "Mock 1", note: "" });
+    await putApp("settings", { key: "schedule-pte", target: 70, examDate: "2027-02-01", days: [1, 2, 3, 4, 5], minutes: 60 });
+    await ev(`document.dispatchEvent(new CustomEvent('elh:data-changed'))`);
+    ok("the PTE data reaches the Drive file after the quiet period: schema 4, pte_logs 2, pte_mocks 1, the 'schedule-pte' settings", await waitFor(`(() => { const j = JSON.parse(JSON.parse(localStorage.getItem('__fakeFile')).content); return j.schemaVersion === 4 && j.data.pte_logs?.length === 2 && j.data.pte_mocks?.length === 1 && j.data.settings?.some((s) => s.key === 'schedule-pte' && s.target === 70); })()`, 12000), JSON.stringify(Object.keys((await driveJson())?.data ?? {})));
+    const remote1 = await driveJson();
+    ok("the file holds all 13 stores", Object.keys(remote1.data).length === 13 && ["pte_logs", "pte_mocks"].every((k) => k in remote1.data), Object.keys(remote1.data).join());
+
+    // ---- "The other machine" changes things: a newer edit, a new log, a deletion, a new target ----
+    await setRemote(`(j) => {
+      const at = ${JSON.stringify(future(60))};
+      j.data.pte_logs.push({ id: 'log-ra', task: 'RA', date: '2026-11-16', items: 3, scoreRaw: null, scoreMax: null, scorePct: 80, durationMin: null, ref: '', note: '', createdAt: at, updatedAt: at, deleted: false });
+      const we = j.data.pte_logs.find((l) => l.id === 'log-we'); we.deleted = true; we.updatedAt = at;
+      const m = j.data.pte_mocks.find((x) => x.id === 'mock-1'); m.overall = 70; m.updatedAt = at;
+      const s = j.data.settings.find((x) => x.key === 'schedule-pte'); s.target = 75; s.updatedAt = at;
+    }`);
+    await syncNow();
+    const logsNow = await dbRaw("pte_logs");
+    ok("pull: the new log arrives, the deleted one is a tombstone, the edited mock and the new target replace the local records as a whole", logsNow.some((l) => l.id === "log-ra" && l.scorePct === 80) && logsNow.find((l) => l.id === "log-we")?.deleted === true && (await dbLive("pte_logs")).length === 2 && (await dbRaw("pte_mocks")).find((m) => m.id === "mock-1").overall === 70 && (await dbRaw("settings")).find((s) => s.key === "schedule-pte").target === 75, JSON.stringify(logsNow.map((l) => [l.id, l.deleted])));
+    await go(BASE + "#/pte", W, H);
+    await waitFor(`document.querySelectorAll('.pte-card').length === 22`, 8000);
+    ok("PTE Practice shows what came from the other machine: Read Aloud 1 time (80 %), Write Essay back to 0 times, the mock is 70", (await text(".pte-card[data-task=RA] [data-role=pte-last]")).includes("80%") && (await text(".pte-card[data-task=WE] [data-role=pte-count]")) === "Đã luyện 0 lần" && (await ev(`document.querySelector('[data-role=pte-mocks] tbody tr').children[1].textContent`)) === "70");
+    await go(BASE + "#/", W, H);
+    await waitFor(`document.querySelector('[data-role=pte-target]')`, 8000);
+    ok("the PTE Dashboard uses the pulled target: 'Mục tiêu 75 · còn thiếu 5'", (await text("[data-role=pte-target]")) === "Mục tiêu 75 · còn thiếu 5", await text("[data-role=pte-target]"));
+
+    // ---- A new machine (empty database) gets everything from Drive ----
+    await ev(`import('./js/services/repo.js').then((m) => m.clearAll())`);
+    ok("this machine is empty now", (await dbRaw("pte_logs")).length === 0 && (await dbRaw("pte_mocks")).length === 0 && (await dbRaw("settings")).length === 0);
+    await syncNow();
+    ok("an empty machine pulls the PTE logs, the mock and the PTE schedule from Drive", await waitFor(`(async () => { const r = await new Promise(res => { const q = indexedDB.open('elh'); q.onsuccess = () => { const g = q.result.transaction('pte_logs').objectStore('pte_logs').getAll(); g.onsuccess = () => res(g.result.filter((x) => !x.deleted).length); }; }); return r === 2; })()`, 8000) && (await dbLive("pte_mocks")).length === 1 && (await dbLive("settings")).some((s) => s.key === "schedule-pte" && s.target === 75));
+
+    // ---- A Drive file written by an older app (schema 3, no PTE stores): accepted, the PTE data stays and goes back up ----
+    await setRemote(`(j) => { j.schemaVersion = 3; delete j.data.pte_logs; delete j.data.pte_mocks; }`);
+    await syncNow();
+    ok("an older Drive file is accepted: the local PTE data is kept and the file is brought up to schema 4 with the PTE stores", (await dbLive("pte_logs")).length === 2 && await waitFor(`(() => { const j = JSON.parse(JSON.parse(localStorage.getItem('__fakeFile')).content); return j.schemaVersion === 4 && j.data.pte_logs?.length >= 2 && j.data.pte_mocks?.length === 1; })()`, 9000));
+
+    // ---- A Drive file from a NEWER app: refused with the update instructions, and not overwritten ----
+    await setRemote(`(j) => { j.schemaVersion = 9; }`);
+    await syncNow({ keepOpen: true });
+    const msg = await ev(`document.body.innerText`);
+    ok("a newer file: the message says how to update (reload 2-3 times; close the installed app fully and reopen)", msg.includes("Tải lại trang 2–3 lần; nếu đã cài ra màn hình chính thì đóng hẳn app rồi mở lại"));
+    ok("the newer Drive file is untouched", (await driveJson()).schemaVersion === 9);
+    console.log(fails === 0 ? "ALL PASS" : `${fails} FAILED`);
   } else if (scenario === "layout") {
     for (const [w, h, n] of [[1280, 800, "d"], [900, 800, "t"], [390, 800, "m"]]) {
       await go(BASE + "#/", w, h);

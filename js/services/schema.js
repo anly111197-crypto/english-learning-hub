@@ -2,7 +2,7 @@
 import { lemmaPosKey } from "./dedupe.js";
 
 export const APP_ID = "english-learning-hub";
-export const SCHEMA_VERSION = 3; // 3: the settings store (study schedule). Files of schema 1 and 2 are still read; a store missing from a file is just empty.
+export const SCHEMA_VERSION = 4; // 4: the PTE stores pte_logs and pte_mocks (3: settings). Files of schema 1 to 3 are still read; a store missing from a file is just empty.
 export const DB_NAME = "elh";
 
 const idx = (name, extra = {}) => ({ name, keyPath: name, unique: false, multiEntry: false, ...extra });
@@ -20,6 +20,9 @@ export const STORE_DEFS = {
   notes: { keyPath: "id", indexes: [idx("linkKeys", { multiEntry: true })] },
   // Small named settings that must follow the learner to every device (backup + Drive). Keyed by name, e.g. "schedule".
   settings: { keyPath: "key", indexes: [] },
+  // PTE Practice (step P2, spec 11.5): one record per practice session of a question type, and one per mock test.
+  pte_logs: { keyPath: "id", indexes: [idx("task"), idx("date")] },
+  pte_mocks: { keyPath: "id", indexes: [idx("date")] },
 };
 
 export const STORE_NAMES = Object.keys(STORE_DEFS);

@@ -167,10 +167,11 @@ test("recordings are a local-only store: not in STORE_NAMES (so not in backup, s
   assert.ok(!STORE_NAMES.includes("recordings"));
   assert.ok(!("recordings" in STORE_DEFS));
   assert.ok("recordings" in LOCAL_STORES);
-  assert.equal(SCHEMA_VERSION, 3); // backup format: 3 added the settings store; files of schema 1 and 2 are still read
-  assert.equal(DB_VERSION, 4);
-  assert.equal(STORE_NAMES.length, 11);
+  assert.equal(SCHEMA_VERSION, 4); // backup format: 4 added pte_logs and pte_mocks (3: settings); files of schema 1 to 3 are still read
+  assert.equal(DB_VERSION, 5);
+  assert.equal(STORE_NAMES.length, 13);
   assert.ok(STORE_NAMES.includes("settings"));
+  assert.ok(STORE_NAMES.includes("pte_logs") && STORE_NAMES.includes("pte_mocks"));
 });
 
 // ---- Upgrading the database ----
@@ -191,45 +192,56 @@ function fakeDb(existing) {
   return { db, tx, calls, names };
 }
 const opts = { storeDefs: STORE_DEFS, localStores: LOCAL_STORES };
-const TEN_STORES = STORE_NAMES.filter((n) => n !== "settings"); // what a version 2 or 3 database holds
+const NEWER = ["settings", "pte_logs", "pte_mocks"]; // data stores added after version 2 (a version 2 database lacks them)
+const TEN_STORES = STORE_NAMES.filter((n) => !NEWER.includes(n)); // what a version 2 database holds
 const created = (calls) => calls.filter((c) => c[0] === "createObjectStore").map((c) => c[1]);
 
-test("upgrade 2 -> 4: ONLY settings and recordings are created; no old store is opened, changed or re-indexed", () => {
+test("upgrade 2 -> 5: ONLY settings, the PTE stores and recordings are created; no old store is opened, changed or re-indexed", () => {
   const { db, tx, calls, names } = fakeDb(TEN_STORES);
   upgradeDb(db, tx, 2, opts);
-  assert.deepEqual(created(calls), ["settings", "recordings"]);
-  assert.deepEqual(calls.filter((c) => c[0] === "createIndex").map((c) => [c[1], c[2]]), [["recordings", "submissionId"], ["recordings", "createdAt"]]);
+  assert.deepEqual(created(calls), ["settings", "pte_logs", "pte_mocks", "recordings"]);
+  assert.deepEqual(calls.filter((c) => c[0] === "createIndex").map((c) => [c[1], c[2]]),
+    [["pte_logs", "task"], ["pte_logs", "date"], ["pte_mocks", "date"], ["recordings", "submissionId"], ["recordings", "createdAt"]]);
   assert.ok(!calls.some((c) => c[0] === "objectStore")); // never touched a store that holds data
   assert.deepEqual(calls.find((c) => c[1] === "settings")[2], { keyPath: "key" });
   for (const n of STORE_NAMES) assert.ok(names.has(n));
   assert.ok(names.has("recordings"));
 });
 
-test("upgrade 3 -> 4: ONLY the settings store is created", () => {
+test("upgrade 3 -> 5: ONLY settings and the PTE stores are created", () => {
   const { db, tx, calls } = fakeDb([...TEN_STORES, "recordings"]);
   upgradeDb(db, tx, 3, opts);
-  assert.deepEqual(created(calls), ["settings"]);
-  assert.ok(!calls.some((c) => c[0] === "objectStore" || c[0] === "createIndex"));
+  assert.deepEqual(created(calls), ["settings", "pte_logs", "pte_mocks"]);
+  assert.ok(!calls.some((c) => c[0] === "objectStore"));
 });
 
-test("upgrade of a fresh install (0 -> 4) creates the 11 data stores with their indexes and the recordings store", () => {
+test("upgrade 4 -> 5: ONLY pte_logs and pte_mocks are created (settings and every other store keep their records)", () => {
+  const { db, tx, calls } = fakeDb([...TEN_STORES, "settings", "recordings"]);
+  upgradeDb(db, tx, 4, opts);
+  assert.deepEqual(created(calls), ["pte_logs", "pte_mocks"]);
+  assert.deepEqual(calls.find((c) => c[1] === "pte_logs")[2], { keyPath: "id" });
+  assert.deepEqual(calls.filter((c) => c[0] === "createIndex").map((c) => [c[1], c[2]]), [["pte_logs", "task"], ["pte_logs", "date"], ["pte_mocks", "date"]]);
+  assert.ok(!calls.some((c) => c[0] === "objectStore"));
+});
+
+test("upgrade of a fresh install (0 -> 5) creates the 13 data stores with their indexes and the recordings store", () => {
   const { db, tx, calls, names } = fakeDb([]);
   upgradeDb(db, tx, 0, opts);
-  assert.equal(created(calls).length, 12);
+  assert.equal(created(calls).length, 14);
   for (const n of [...STORE_NAMES, "recordings"]) assert.ok(names.has(n), n);
   const lemma = calls.find((c) => c[0] === "createIndex" && c[1] === "vocab" && c[2] === "lemmaPos");
   assert.equal(lemma[4].unique, true);
 });
 
-test("upgrade 1 -> 4 completes what a version 1 database lacked, as before, and adds settings and recordings", () => {
+test("upgrade 1 -> 5 completes what a version 1 database lacked, as before, and adds settings, the PTE stores and recordings", () => {
   const { db, tx, calls } = fakeDb(["vocab"]);
   upgradeDb(db, tx, 1, opts);
-  for (const n of ["errors", "settings", "recordings"]) assert.ok(calls.some((c) => c[0] === "createObjectStore" && c[1] === n), n);
+  for (const n of ["errors", "settings", "pte_logs", "pte_mocks", "recordings"]) assert.ok(calls.some((c) => c[0] === "createObjectStore" && c[1] === n), n);
 });
 
-test("opening a version 4 database again changes nothing", () => {
+test("opening a version 5 database again changes nothing", () => {
   const { db, tx, calls } = fakeDb([...STORE_NAMES, "recordings"]);
-  upgradeDb(db, tx, 4, opts);
+  upgradeDb(db, tx, 5, opts);
   assert.deepEqual(calls, []);
 });
 

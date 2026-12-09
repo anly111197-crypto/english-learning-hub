@@ -7,6 +7,9 @@ import { summarizeErrors } from "./errors.js";
 import { pickErrorQueue } from "./warmup.js";
 import { pickSentences } from "./sentences.js";
 import { filterByExam, filterSessionsByExam, idsInExam, occurrencesOf } from "./exam.js";
+import { pteTaskLabel } from "./pte-taxonomy.js";
+import { pctOfLog, mockSummary, sessionsThisWeek, practicedCount, TOTAL_TASKS } from "./pte-stats.js";
+import { priorityQueue, normalizePteSettings } from "./pte-schedule.js";
 import { formatBand } from "./bands.js";
 
 export const TARGET_BAND = 7.0;
@@ -87,10 +90,23 @@ function captureItems(occurrences) {
 
 const gradedWarmup = (s) => (s.warmup?.vocabTotal ?? 0) + (s.warmup?.errorsTotal ?? 0) + (s.warmup?.sentencesTotal ?? 0) > 0;
 
-// The newest `limit` items from attempts, warm-up sessions and quick capture, newest first.
-export function recentActivity({ attempts = [], sessions = [], occurrences = [] }, today, limit = ACTIVITY_LIMIT) {
+// PTE practice logs and mock tests as activity items.
+const pteLogItem = (l) => {
+  const pct = pctOfLog(l);
+  return {
+    id: `ptelog:${l.id}`, kind: "pte-log", date: l.date, ts: l.updatedAt ?? "", title: `${pteTaskLabel(l.task)} · ${l.items ?? 1} câu`,
+    detail: [pct !== null ? `điểm ${pct}%` : "", l.ref ?? ""].filter(Boolean).join(" · "), href: `#/pte?task=${l.task}`, linkLabel: "Xem dạng câu",
+  };
+};
+const pteMockItem = (m) => ({
+  id: `ptemock:${m.id}`, kind: "pte-mock", date: m.date, ts: m.updatedAt ?? "", title: `Thi thử · Overall ${m.overall}`,
+  detail: `L ${m.L} · R ${m.R} · S ${m.S} · W ${m.W}${m.ref ? ` · ${m.ref}` : ""}`, href: "#/pte", linkLabel: "Xem thi thử",
+});
+
+// The newest `limit` items from attempts, warm-up sessions, quick capture and (PTE) practice logs and mock tests, newest first.
+export function recentActivity({ attempts = [], sessions = [], occurrences = [], pteLogs = [], pteMocks = [] }, today, limit = ACTIVITY_LIMIT) {
   const gradedSessions = live(sessions).filter(gradedWarmup);
-  return [...live(attempts).map(attemptItem), ...gradedSessions.map(sessionItem), ...captureItems(occurrences)]
+  return [...live(attempts).map(attemptItem), ...gradedSessions.map(sessionItem), ...captureItems(occurrences), ...live(pteLogs).map(pteLogItem), ...live(pteMocks).map(pteMockItem)]
     .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.ts).localeCompare(String(a.ts)) || a.id.localeCompare(b.id))
     .slice(0, limit)
     .map((item) => ({ ...item, dateLabel: dateLabel(item.date, today) }));
@@ -108,12 +124,16 @@ export function scopeDashboardInput(input, exam) {
   return {
     ...input, vocab, errors, notes: filterByExam(input.notes ?? [], exam),
     occurrences: occurrencesOf(input.occurrences ?? [], ids), sessions: filterSessionsByExam(input.sessions ?? [], exam),
+    // Cambridge attempts and tests are IELTS records: they are not part of the PTE numbers or its activity (step P2).
+    ...(exam === "pte" ? { attempts: [], tests: [] } : {}),
   };
 }
 
 // exam: "ielts" | "pte" counts that part only; without it everything is counted as before the PTE part existed.
 export function computeDashboard(raw = {}) {
   const { attempts = [], tests = [], vocab = [], errors = [], occurrences = [], sessions = [], notes = [], bookOrder, today = isoDate() } = scopeDashboardInput(raw, raw.exam);
+  const pteLogs = raw.exam === "pte" ? live(raw.pteLogs ?? []) : [];
+  const pteMocks = raw.exam === "pte" ? live(raw.pteMocks ?? []) : [];
   const liveAttempts = live(attempts);
   const liveVocab = live(vocab);
   const liveErrors = live(errors);
@@ -160,8 +180,24 @@ export function computeDashboard(raw = {}) {
       top: top ? { slug: top.slug, label: top.label, count: top.count } : null,
       href: typeQuery ? `#/errors?type=${typeQuery}&status=open` : "#/errors?status=open",
     },
-    activity: recentActivity({ attempts, sessions, occurrences }, today),
+    activity: recentActivity({ attempts, sessions, occurrences, pteLogs, pteMocks }, today),
+    pte: raw.exam === "pte" ? ptePart({ logs: pteLogs, mocks: pteMocks, settings: raw.pteSettings, sessions, today }) : null,
     isEmpty: liveAttempts.length === 0 && liveVocab.length === 0 && liveErrors.length === 0 && live(sessions).length === 0,
+  };
+}
+
+// ---- The PTE part (step P2): what the PTE Dashboard shows besides words and errors ----
+// hero: what to practise next (the first of the priority queue: never practised, then the weakest, then the one practised longest ago).
+// mock: the latest mock test against the target. practiced: x of 22 types and the sessions (days) practised this week.
+export function ptePart({ logs = [], mocks = [], settings, today = isoDate() }) {
+  const s = normalizePteSettings(settings);
+  const first = priorityQueue(logs)[0] ?? null;
+  return {
+    target: s.target, examDate: s.examDate,
+    hero: first ? { task: first.task, label: pteTaskLabel(first.task), reason: first.reason, lastDate: first.lastDate, avgPct: first.avgPct } : null,
+    mock: mockSummary(mocks, s.target),
+    practiced: { done: practicedCount(logs), total: TOTAL_TASKS, weekSessions: sessionsThisWeek(logs, today) },
+    hasLogs: logs.length > 0,
   };
 }
 

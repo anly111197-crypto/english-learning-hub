@@ -6,6 +6,8 @@ import { mountSyncStatus } from "../components/sync-ui.js";
 import { openEnrich } from "../components/enrich-modal.js";
 import { scheduleSection } from "../components/dashboard-schedule.js";
 import { loadScheduleRecord } from "../services/schedule-ops.js";
+import { loadPteScheduleRecord } from "../services/pte-ops.js";
+import { pteScheduleSection } from "../components/pte-schedule-ui.js";
 import { countPendingByKind } from "../services/enrich-ops.js";
 import { loadDashboardData } from "../services/practice-store.js";
 import { computeDashboard } from "../services/dashboard-stats.js";
@@ -49,24 +51,51 @@ const card = (href, label, value, unit, ...rest) => h("a", { class: "stat-card",
   h("p", { class: "stat-value" }, h("span", { class: "nowrap" }, value), unit ? h("span", { class: "stat-unit nowrap" }, ` ${unit}`) : null),
   ...rest);
 
-// The PTE part for now (until step P2): the due label, the way into the warm-up, and the PTE words and errors.
+// ---- The PTE part (step P2, spec 11.6) ----
+const PTE_REASONS = { never: "Chưa luyện bao giờ", weakest: "Dạng yếu nhất của bạn", oldest: "Lâu chưa luyện" };
+
 function pteHero(d) {
+  const pte = d.pte;
   const label = `Đến hạn ôn: ${d.due.words} từ · ${d.due.errors} lỗi${d.due.sentences ? ` · ${d.due.sentences} câu hay` : ""}`;
+  const next = pte.hero;
+  const reason = next ? `${PTE_REASONS[next.reason]}${next.reason === "weakest" && next.avgPct !== null ? ` (${next.avgPct}%)` : ""}${next.reason === "oldest" && next.lastDate ? ` (từ ${next.lastDate.slice(8, 10)}/${next.lastDate.slice(5, 7)})` : ""}` : "";
   return h("section", { class: "hero", "aria-label": "Luyện PTE", dataset: { part: "pte" } },
     h("p", { class: "hero-chip nowrap", dataset: { role: "due-chip" } }, label),
-    h("h2", { class: "hero-title" }, "Buổi luyện PTE"),
+    next ? h("h2", { class: "hero-title", dataset: { role: "pte-next" } }, "Luyện tiếp: ", h("span", { class: "nowrap" }, next.label)) : h("h2", { class: "hero-title" }, "Buổi luyện PTE"),
+    next ? h("p", { class: "hero-reason" }, reason) : null,
     h("div", { class: "hero-actions" },
-      h("a", { class: "btn btn-hero", href: "#/warmup" }, d.warmedToday ? "Khởi động thêm" : "Bắt đầu buổi luyện (khởi động 15 phút)")));
+      h("a", { class: "btn btn-hero", href: "#/warmup" }, d.warmedToday ? "Khởi động thêm" : "Bắt đầu buổi luyện (khởi động 15 phút)"),
+      next ? h("a", { class: "hero-link", href: `#/pte?task=${next.task}` }, "Mở dạng câu này") : null));
 }
 
 function pteCards(d) {
-  const v = d.vocab;
-  const e = d.errors;
+  const { pte, vocab: v, errors: e } = d;
+  const m = pte.mock;
+  const mock = m.latest
+    ? card("#/pte", "Mock gần nhất", String(m.latest.overall), "Overall",
+      h("p", { class: "stat-skills" }, ["L", "R", "S", "W"].map((k) => h("span", { class: "nowrap" }, `${k} ${m.latest[k]}`))),
+      bar(Math.min(100, Math.round((m.latest.overall / pte.target) * 100)), "Mock gần nhất so với mục tiêu"),
+      h("p", { class: "stat-sub", dataset: { role: "pte-target" } }, `Mục tiêu ${pte.target}${m.reached ? " · Đã đạt mục tiêu" : ` · còn thiếu ${m.gap}`}`))
+    : card("#/pte", "Mock gần nhất", "–", null, h("p", { class: "stat-sub" }, "Chưa có lần thi thử nào"), h("p", { class: "stat-sub", dataset: { role: "pte-target" } }, `Mục tiêu ${pte.target}`));
+  const pr = pte.practiced;
+  const practiced = card("#/pte", "Đã luyện", `${pr.done}/${pr.total}`, "dạng",
+    bar(Math.round((pr.done / pr.total) * 100), "Số dạng câu đã luyện"),
+    h("p", { class: "stat-sub", dataset: { role: "pte-week" } }, `${pr.weekSessions} buổi tuần này`));
   const vocab = card(v.href, "Từ vựng đã lưu", String(v.total), "từ",
     h("p", { class: "stat-sub" }, h("span", { class: "nowrap" }, `+ ${v.due} đến hạn`), " · ", h("span", { class: "nowrap" }, `+ ${v.pending} chờ hoàn thiện`)));
   const errSub = e.top ? `Nhóm nhiều nhất: ${e.top.label} (${e.top.count} lỗi)` : e.total === 0 ? "Chưa có lỗi nào" : "Đã khắc phục hết";
   const errors = card(e.href, "Lỗi cần khắc phục", String(e.open), "lỗi", h("p", { class: "stat-sub" }, errSub));
-  return h("section", { class: "stat-grid", "aria-label": "Tóm tắt" }, vocab, errors);
+  return h("section", { class: "stat-grid", "aria-label": "Tóm tắt" }, mock, practiced, vocab, errors);
+}
+
+function pteActivity(d) {
+  const section = h("section", { class: "activity", dataset: { role: "pte-activity" } }, h("h2", { class: "section-title" }, "Hoạt động gần đây"));
+  if (d.activity.length === 0) {
+    section.append(h("p", { class: "muted" }, "Chưa có hoạt động nào được ghi lại. Ghi buổi luyện hoặc lần thi thử ở PTE Practice."));
+    return section;
+  }
+  section.append(activityList(d.activity));
+  return section;
 }
 
 function statCards(d) {
@@ -123,14 +152,16 @@ function activitySection(d) {
     section.append(h("p", { class: "muted" }, "Chưa có hoạt động nào được ghi lại."));
     return section;
   }
-  section.append(h("ul", { class: "activity-list" }, d.activity.map((a) => h("li", { class: "activity-item", dataset: { kind: a.kind } },
-    h("span", { class: "activity-date nowrap" }, a.dateLabel),
-    h("div", { class: "activity-main" },
-      h("p", { class: "activity-title" }, a.title),
-      a.detail ? h("p", { class: "activity-detail" }, a.detail) : null),
-    h("a", { class: "link activity-link", href: a.href }, a.linkLabel)))));
+  section.append(activityList(d.activity));
   return section;
 }
+
+const activityList = (items) => h("ul", { class: "activity-list" }, items.map((a) => h("li", { class: "activity-item", dataset: { kind: a.kind } },
+  h("span", { class: "activity-date nowrap" }, a.dateLabel),
+  h("div", { class: "activity-main" },
+    h("p", { class: "activity-title" }, a.title),
+    a.detail ? h("p", { class: "activity-detail" }, a.detail) : null),
+  h("a", { class: "link activity-link", href: a.href }, a.linkLabel))));
 
 const guideStep = (text, href, linkLabel) => h("li", { class: "guide-step" },
   h("span", { class: "guide-text" }, text), h("a", { class: "link", href }, linkLabel));
@@ -147,16 +178,16 @@ export function dashboardView(container) {
 
   container.replaceChildren(h("h1", { class: "page-title" }, "Dashboard"), body, backup);
 
-  const load = () => Promise.all([loadDashboardData(), loadScheduleRecord().catch(() => null)]).then(([data, scheduleRecord]) => {
+  const load = () => Promise.all([loadDashboardData(), loadScheduleRecord().catch(() => null), loadPteScheduleRecord().catch(() => null)]).then(([data, scheduleRecord, pteRecord]) => {
     if (!container.contains(body)) return; // the user already moved to another page
     const exam = getExam();
-    const d = computeDashboard({ ...data, exam, today: isoDate() }); // the numbers of the open part only (step P1b)
+    const d = computeDashboard({ ...data, exam, pteSettings: pteRecord, today: isoDate() }); // the numbers of the open part only
     countPendingByKind().catch(() => ({ vocab: 0, errors: 0, sentences: 0 })).then((pending) => {
       if (!container.contains(body)) return;
       if (exam === "pte") {
-        // No Cambridge hero, schedule, progress or band here: the PTE Dashboard comes with step P2.
-        body.replaceChildren(pteHero(d), pteCards(d), enrichCard(pending),
-          h("p", { class: "dashboard-pte-note", dataset: { role: "pte-soon" } }, "PTE Practice, điểm thi thử và lịch PTE sắp có (bước P2)."));
+        // The PTE part: no Cambridge hero, schedule, progress or band.
+        const pteSchedule = pteScheduleSection({ record: pteRecord, logs: data.pteLogs, mocks: data.pteMocks, today: isoDate(), onChange: load });
+        body.replaceChildren(pteHero(d), pteSchedule, pteCards(d), enrichCard(pending), pteActivity(d));
         return;
       }
       const schedule = scheduleSection({ record: scheduleRecord, attempts: data.attempts, today: isoDate(), onChange: load });

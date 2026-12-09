@@ -263,7 +263,7 @@ App không lưu toàn văn đề, audio, đáp án hay bài đọc. Chỉ lưu: 
 
 ## 7. Dữ liệu
 
-### 7.1 IndexedDB `elh`, `schemaVersion: 3`
+### 7.1 IndexedDB `elh`, `schemaVersion: 4`
 Mọi bản ghi: `id` (UUID), `createdAt`, `updatedAt`, `deleted` (tombstone cho sync).
 
 | Store | Trường chính | Index / khoá duy nhất |
@@ -278,7 +278,9 @@ Mọi bản ghi: `id` (UUID), `createdAt`, `updatedAt`, `deleted` (tombstone cho
 | `exercises` | errorIds[], items[] {id, errorId, kind (fill/correct/choose/rewrite), question, options? (choose), answer, acceptedAnswers[], explanationVi, userAnswer, correct (true/false/null), selfGraded}, score (số câu đúng), doneAt (null cho tới khi làm xong), aiMode | idx errorIds (multiEntry) |
 | `notebooks` | group (6 nhóm), name, notebookUrl, sourceCount, purpose | **unique** group |
 | `notes` | text, example, citation, origin (notebooklm/manual), links[] {type, id} | idx links (multiEntry) |<br>**Câu hay** (cùng store, `kind: "sentence"`, `links: []`): text (câu), usage (task1/task2/speaking/general), func (9 chức năng hoặc ""), topic, myNote, source {book,test,skill,part}\|null, favorite, enriched, meaningVi, frame, phrases[] {phrase, meaningVi, added?, vocabId?}, exampleEn, exampleTopic, lastReviewedAt, lastResult (usable/again), reviewCount. Không index thêm: lọc trong bộ nhớ.
-| `settings` | key (tên cài đặt, ví dụ `"schedule"`), rồi các trường của cài đặt đó. Lịch học: examDate ("YYYY-MM-DD" hoặc ""), days[] (thứ ISO 1=T2…7=CN), minutes (30–600), mode (`skill`/`test`), order (`new`/`old`) | key |
+| `settings` | key (tên cài đặt, ví dụ `"schedule"`), rồi các trường của cài đặt đó. Lịch học: examDate ("YYYY-MM-DD" hoặc ""), days[] (thứ ISO 1=T2…7=CN), minutes (30–600), mode (`skill`/`test`), order (`new`/`old`). Lịch PTE (key `schedule-pte`, Bước P2): target (10–90, mặc định 65), examDate, days[], minutes (30–600, mặc định 60) | key |
+| `pte_logs` | task (mã 11.3), date, items (số câu đã làm), scoreRaw?, scoreMax?, scorePct?, durationMin?, ref, note, submissionId? (Bước P2; mục 11.5) | idx task, date |
+| `pte_mocks` | date, overall, L, R, S, W (số nguyên 10–90), ref, note (Bước P2; mục 11.5) | idx date |
 
 So với bản thiết kế: bỏ `materials` (Learning Materials đã gộp vào Cambridge Practice, nguồn đã có trong `source`); thêm `attempts`, `tests`, `sessions`; `vocab.examples` đổi thành `contexts[]` có nguồn.
 
@@ -286,16 +288,17 @@ So với bản thiết kế: bỏ `materials` (Learning Materials đã gộp và
 
 `submissions` bổ sung: `doneAt` (bài Writing đã bấm Xong; `status` vẫn `draft` cho tới khi Claude chấm), `source.task` (1 hoặc 2). `attempts.submissionId` trỏ tới bài Writing đã viết trong màn Luyện đề.
 
-**Chỉ trên máy (ngoài bảng trên):** store `recordings` của IndexedDB (ghi âm Speaking: `id`, `submissionId`, `part`, `createdAt`, `durationSec`, `mimeType`, `size`, `audio` dạng ArrayBuffer; index `submissionId`, `createdAt`). Định nghĩa ở `js/services/local-schema.js`, KHÔNG thuộc `STORE_DEFS` nên không bao giờ vào backup JSON, `elh-data.json`, `exportRaw` hay `replaceAllRaw`. Phiên bản IndexedDB là 4 (`DB_VERSION`; 4 thêm store `settings`: máy ở version 2 hoặc 3 chỉ được tạo thêm các store còn thiếu, không đụng store có dữ liệu); `schemaVersion` của backup là 3. File backup / Drive schema 1 và 2 vẫn đọc được (store thiếu coi như rỗng); app cũ gặp file schema 3 báo "mới hơn app này" kèm cách cập nhật (tải lại trang 2–3 lần; nếu đã cài ra màn hình chính thì đóng hẳn app rồi mở lại).
+**Chỉ trên máy (ngoài bảng trên):** store `recordings` của IndexedDB (ghi âm Speaking: `id`, `submissionId`, `part`, `createdAt`, `durationSec`, `mimeType`, `size`, `audio` dạng ArrayBuffer; index `submissionId`, `createdAt`). Định nghĩa ở `js/services/local-schema.js`, KHÔNG thuộc `STORE_DEFS` nên không bao giờ vào backup JSON, `elh-data.json`, `exportRaw` hay `replaceAllRaw`. Phiên bản IndexedDB là 5 (`DB_VERSION`; 4 thêm store `settings`, 5 thêm `pte_logs` và `pte_mocks`: máy ở version 2, 3 hoặc 4 chỉ được tạo thêm các store còn thiếu, không đụng store có dữ liệu); `schemaVersion` của backup là 3. File backup / Drive schema 1 và 2 vẫn đọc được (store thiếu coi như rỗng); app cũ gặp file schema 3 báo "mới hơn app này" kèm cách cập nhật (tải lại trang 2–3 lần; nếu đã cài ra màn hình chính thì đóng hẳn app rồi mở lại).
 
 LocalStorage: nháp Luyện đề `elh.run.<book>-<test>-<skill>` (Writing thêm `-<task>`) và tên file đã chọn `elh.runFiles.<book>-<test>` (chỉ tên, không có file), theme, `elh.autoTranscribe` ("1"/"0"), `elh.speechLang` (en-GB/en-US), aiMode (manual/api), proxyUrl, accessCode (Phase 2b), lastBackupAt, bookOrder.
 
 ### 7.2 Backup / Drive
 File `elh-data.json` (Drive appDataFolder) và `elh-backup-YYYY-MM-DD.json` cùng định dạng:
 ```json
-{ "app": "english-learning-hub", "schemaVersion": 3, "exportedAt": "...",
+{ "app": "english-learning-hub", "schemaVersion": 4, "exportedAt": "...",
   "data": { "vocab": [], "errors": [], "occurrences": [], "attempts": [], "tests": [],
-            "submissions": [], "sessions": [], "exercises": [], "notebooks": [], "notes": [], "settings": [] } }
+            "submissions": [], "sessions": [], "exercises": [], "notebooks": [], "notes": [], "settings": [],
+            "pte_logs": [], "pte_mocks": [] } }
 ```
 - Gộp: theo `id`, bản `updatedAt` mới hơn thắng; trùng khoá duy nhất (lemma+pos, signature) → gộp, cộng `occurrences`, nối `contexts`.
 - Xoá = `deleted: true`; dọn tombstone cũ hơn 90 ngày.
@@ -496,11 +499,11 @@ Mỗi mục trong file: `{ code, part: "SW"|"R"|"L", name, nameVi?, prepSec, res
 
 Không có ma trận sách/test. Ba khối:
 
-1. **Lưới dạng câu** nhóm theo 3 phần. Mỗi thẻ: tên + mã, số lần luyện (đếm `pte_logs`), lần gần nhất (ngày, điểm), nút **Ghi buổi luyện** và (với dạng `drill` ≠ null, sau P3) nút **Luyện trong app**. Lọc: Tất cả / Chưa luyện / Điểm thấp (dưới mục tiêu).
-2. **Ghi buổi luyện** (modal, giống Nhập kết quả IELTS): dạng câu, ngày, số câu đã làm, điểm (tuỳ chọn, nhập theo nền tảng: `x/y` điểm thô **hoặc** phần trăm), phút, nguồn/ghi chú (`ref`). Ghi xong phát `elh:data-changed`.
-3. **Thi thử (mock)**: modal nhập Overall + Listening, Reading, Speaking, Writing (số nguyên 10–90), ngày, tên đề/nền tảng, ghi chú. Bảng các lần thi thử, mới nhất trước.
+1. **Lưới dạng câu** nhóm theo 3 phần. Mỗi thẻ: tên + mã, số lần luyện (đếm `pte_logs`), lần gần nhất (ngày, điểm), nút **Ghi buổi luyện** và (với dạng `drill` ≠ null, sau P3) nút **Luyện trong app**. Lọc: Tất cả / Chưa luyện / **Điểm thấp (dưới 60%)** (hằng số `LOW_PCT = 60`: dạng có % trung bình của 5 lần gần nhất có điểm dưới 60, cần ít nhất 2 lần có điểm).
+2. **Ghi buổi luyện** (modal, giống Nhập kết quả IELTS): dạng câu, ngày (không ở tương lai), số câu đã làm (số nguyên ≥ 1), điểm (tuỳ chọn, nhập theo nền tảng: điểm thô và tối đa — app tính `scorePct` = thô / tối đa × 100 làm tròn số nguyên — **hoặc** chỉ phần trăm; có cả hai cách thì thô / tối đa thắng), phút, nguồn/ghi chú (`ref` ≤ 40 ký tự), ghi chú. Ghi, sửa, xoá (mềm) đều phát `elh:data-changed`. Dưới lưới có danh sách "Buổi luyện gần đây" (10 dòng, có Sửa/Xoá) để sửa buổi ghi nhầm.
+3. **Thi thử (mock)**: modal nhập Overall + Listening, Reading, Speaking, Writing (5 số nguyên 10–90; Overall nhập tay theo điểm nền tảng, không phải trung bình bốn kỹ năng), ngày (không ở tương lai), tên đề/nền tảng, ghi chú. Bảng các lần thi thử, mới nhất trước, có Sửa/Xoá mềm.
 
-Nút "+ Ghi nhanh cho dạng này" trên mỗi thẻ mở Ghi nhanh với nguồn PTE đã điền.
+Nút "+ Ghi nhanh cho dạng này" trên mỗi thẻ mở Ghi nhanh với nguồn PTE đã điền. `#/pte?task=CODE` làm nổi thẻ dạng đó (nút Bắt đầu của lịch dùng đường này). Chưa có nút "Luyện trong app" cho tới P3.
 
 #### Dữ liệu (P2: IndexedDB 5, `schemaVersion` backup 4)
 | Store | Trường chính | Index |
@@ -509,18 +512,19 @@ Nút "+ Ghi nhanh cho dạng này" trên mỗi thẻ mở Ghi nhanh với nguồ
 | `pte_mocks` | date, overall, L, R, S, W (10–90), ref, note | idx date |
 
 - Thêm 2 store vào `STORE_DEFS` (vào backup và Drive). Nâng `DB_VERSION` 4 → 5 theo cách của Bước 8d (chỉ tạo store còn thiếu, không đụng store có dữ liệu); `SCHEMA_VERSION` 3 → 4; file schema 1–3 vẫn đọc được (store thiếu coi như rỗng); app cũ gặp schema 4 báo "mới hơn app này" như hiện nay.
-- `settings` thêm key `pte` = `{ target: 65, examDate: "" }` (mục tiêu mặc định 65, chỉnh trong hộp "Cài đặt PTE"; đồng bộ qua Drive).
-- Hàm thuần `js/services/pte-stats.js`: số lần luyện mỗi dạng, điểm gần nhất, dạng yếu nhất (điểm % trung bình thấp nhất trong 5 lần gần nhất, cần ≥ 2 lần), xu hướng mock. Có test `node --test`.
+- **Cài đặt PTE gộp vào lịch** (không có key `pte` riêng): `settings` key `schedule-pte` = `{ target, examDate, days[], minutes }` (xem 11.6). Mục tiêu `target` là số nguyên 10–90, mặc định 65, chỉnh ở ô "Mục tiêu" trong hộp "Cài đặt lịch PTE"; đồng bộ qua Drive như mọi `settings`.
+- Hàm thuần `js/services/pte-stats.js`: quy đổi và kiểm tra điểm (`validateLog`, `validateMock`), số lần luyện mỗi dạng, điểm gần nhất, **dạng yếu nhất** (% trung bình thấp nhất trong 5 lần gần nhất *có điểm*, cần ít nhất 2 lần có điểm; hòa thì dạng đứng trước trong bảng 11.3), số dạng đã luyện, số buổi tuần này (số ngày từ thứ Hai tới hôm nay có `pte_logs`), mock gần nhất so với mục tiêu và xu hướng. Có test `node --test`.
+- Bản ghi xoá là tombstone (`deleted: true`) như mọi store, nên xoá một buổi luyện hay một mock trên máy này cũng đến máy kia qua Drive.
 
 ### 11.6 Dashboard của phần PTE (P2)
 
-- Hero: "Luyện tiếp: <dạng yếu nhất hoặc dạng lâu chưa luyện nhất>", nhãn "Đến hạn ôn: N từ · M lỗi" (chỉ mục của phần PTE), nút **Bắt đầu buổi luyện (khởi động 15 phút)** như IELTS.
-- 4 thẻ số: **Mock gần nhất** (overall + L/R/S/W, mục tiêu), **Đã luyện** (số dạng đã luyện /22, số buổi tuần này), **Từ vựng đã lưu** và **Lỗi cần khắc phục** (chỉ mục của phần PTE, 11.4).
-- Hoạt động gần đây: gộp `pte_logs`, `pte_mocks`, bài PTE trong `submissions`.
+- Hero: "Luyện tiếp: <dạng>" (dạng đứng đầu hàng đợi của lịch: chưa luyện bao giờ → dạng yếu nhất → luyện lâu nhất chưa quay lại) kèm lý do, nhãn "Đến hạn ôn: N từ · M lỗi" (chỉ mục của phần PTE), nút **Bắt đầu buổi luyện (khởi động 15 phút)** như IELTS.
+- 4 thẻ số: **Mock gần nhất** (overall + L/R/S/W, thanh so với mục tiêu và "Mục tiêu N · còn thiếu M" hoặc "Đã đạt mục tiêu"), **Đã luyện** (số dạng đã luyện /22, số buổi tuần này), **Từ vựng đã lưu** và **Lỗi cần khắc phục** (chỉ mục của phần PTE, 11.4).
+- Hoạt động gần đây: gộp `pte_logs`, `pte_mocks` và phiên khởi động PTE (`sessions.exam = "pte"`); bài PTE trong `submissions` thêm ở P3. Không có bài Cambridge (`attempts`) trong danh sách này.
 - **Lịch học và nút Cài đặt lịch giữ nguyên ở cả hai chế độ** (An yêu cầu 08/12). Ở phần PTE:
-  - Nút "Cài đặt lịch" mở cùng hộp thoại, lưu ở `settings` key **`schedule-pte`** (lịch IELTS key `schedule` không bị đụng): ngày thi PTE, ngày học T2…CN, số phút mỗi buổi (tối thiểu 30, đã gồm 15' khởi động). Không có "kiểu buổi" và "thứ tự Cam".
-  - `buildPteSchedule` (hàm thuần, `js/services/pte-schedule.js`, có test): mỗi buổi = Khởi động 15' + các dạng câu chọn theo thứ tự: chưa luyện bao giờ → dạng yếu nhất (11.5) → luyện lâu nhất chưa quay lại; mỗi dạng 15', 20' cho WE. Không lưu lịch từng ngày, tính lại từ cài đặt và `pte_logs` mỗi lần mở Dashboard. Buổi bỏ lỡ không dồn.
-  - Thẻ "Hôm nay" (nút **Bắt đầu** mở thẻ dạng câu trên `#/pte`, sau P3 mở thẳng màn luyện), dải 7 ngày (✓ khi có `pte_logs` hoặc mock đúng ngày đó), dòng "Đã luyện x/22 dạng · còn y buổi đến ngày thi".
+  - Nút "Cài đặt lịch" mở cùng hộp thoại, lưu ở `settings` key **`schedule-pte`** (lịch IELTS key `schedule` không bị đụng): **mục tiêu điểm** (10–90, mặc định 65), ngày thi PTE, ngày học T2…CN, số phút mỗi buổi (tối thiểu 30, mặc định 60, đã gồm 15' khởi động). Không có "kiểu buổi" và "thứ tự Cam".
+  - `buildPteSchedule` (hàm thuần, `js/services/pte-schedule.js`, có test): mỗi buổi = Khởi động 15' + các dạng câu chọn theo thứ tự: chưa luyện bao giờ → dạng yếu nhất (11.5) → luyện lâu nhất chưa quay lại; mỗi dạng 15', 20' cho WE; xếp liên tiếp cho tới khi hết `số phút − 15` (mỗi buổi có ít nhất một dạng; dạng dài hơn chỗ trống thì ghi "dài hơn buổi"); các ngày sau đi tiếp hàng đợi và quay vòng khi hết. Không lưu lịch từng ngày, tính lại từ cài đặt và `pte_logs` mỗi lần mở Dashboard. **Phần của hôm nay tính từ `pte_logs` trước hôm nay** nên đứng yên cả ngày (một dạng đã ghi hôm nay chỉ được đánh dấu ✓). Buổi bỏ lỡ không dồn. Ngày thi không phải ngày học; chỉ xếp tới ngày trước ngày thi.
+  - Thẻ "Hôm nay" (nút **Bắt đầu** mở thẻ dạng câu trên `#/pte`, sau P3 mở thẳng màn luyện), dải 7 ngày (✓ khi có `pte_logs` hoặc mock đúng ngày đó), dòng "Đã luyện x/22 dạng · còn y buổi đến ngày thi (dd/mm/yyyy)" (không có ngày thi thì bỏ vế sau; y = số ngày học từ hôm nay tới ngày trước ngày thi, trừ hôm nay nếu đã xong). Mục "xong" của hôm nay = có `pte_logs` hôm nay đúng dạng đó.
 - **Ghi nhanh và Vocabulary Bank giữ nguyên như hiện nay** ở cả hai chế độ; chỉ thêm nguồn PTE (11.4) và bộ lọc Kỳ thi.
 
 ### 11.7 Luyện Speaking/Writing PTE và chấm với Claude (P3)
@@ -566,7 +570,7 @@ Mỗi bước một commit, chạy thử Chrome desktop + Safari iOS như các b
 
 ### 11.9 Câu hỏi mở (An trả lời trước P2/P3, không chặn P1)
 
-1. Mục tiêu PTE (mặc định để 65) và ngày thi dự kiến?
+1. ~~Mục tiêu PTE và ngày thi dự kiến?~~ Đã chốt ở P2: mục tiêu mặc định 65, cả hai chỉnh trong hộp "Cài đặt lịch PTE" (`schedule-pte`).
 2. An luyện PTE ở đâu (APEUni, Pearson Practice Test chính thức, nền tảng khác)? Để ô "Mã đề/nguồn" và cách nhập điểm khớp với điểm nền tảng đó trả.
 3. Có đổi tên hiển thị app (ví dụ "IELTS · PTE") không, hay giữ "IELTS 7.0"?
 

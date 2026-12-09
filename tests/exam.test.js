@@ -247,9 +247,9 @@ test("backup / Drive merge: same error rule on two devices keeps both parts; old
   assert.equal("exams" in old.errors[0], false);
 });
 
-test("a backup with exams and PTE sources validates; the format is unchanged (schema 3, no new store)", () => {
-  assert.equal(SCHEMA_VERSION, 3);
-  assert.equal(STORE_NAMES.length, 11);
+test("a backup with exams and PTE sources validates (the labels are fields of existing records; step P2 added schema 4 and the PTE stores)", () => {
+  assert.equal(SCHEMA_VERSION, 4);
+  assert.equal(STORE_NAMES.length, 13);
   const file = { app: APP_ID, schemaVersion: SCHEMA_VERSION, exportedAt: "2026-12-08T00:00:00Z", data: { ...empty(), vocab: [stamp(vocab({ lemmaPos: "mitigate|verb", exams: ["pte"], contexts: [{ sentence: "s", source: { exam: "pte", task: "DI", ref: "Mock 3" }, date: "2026-12-08" }] }))] } };
   assert.doesNotThrow(() => validateBackup(file));
   assert.deepEqual(validateBackup(file).vocab[0].exams, ["pte"]);

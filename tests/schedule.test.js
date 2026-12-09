@@ -5,7 +5,7 @@ import {
 } from "../js/services/schedule.js";
 import { indexAttempts } from "../js/services/progress.js";
 import { mergeData, validateBackup } from "../js/services/merge.js";
-import { STORE_NAMES, APP_ID } from "../js/services/schema.js";
+import { STORE_NAMES, APP_ID, SCHEMA_VERSION } from "../js/services/schema.js";
 
 const TUE = "2026-11-17"; // a Tuesday
 const att = (book, testNo, skill, date, extra = {}) => ({
@@ -236,7 +236,7 @@ test("a backup with settings validates, a duplicate key is refused", () => {
 });
 
 test("a file newer than this app says how to update", () => {
-  assert.throws(() => validateBackup({ app: APP_ID, schemaVersion: 4, data: {} }), /Tải lại trang 2–3 lần; nếu đã cài ra màn hình chính thì đóng hẳn app rồi mở lại/);
+  assert.throws(() => validateBackup({ app: APP_ID, schemaVersion: SCHEMA_VERSION + 1, data: {} }), /Tải lại trang 2–3 lần; nếu đã cài ra màn hình chính thì đóng hẳn app rồi mở lại/);
 });
 
 test("merging: the newer schedule wins as a whole, a tombstone is kept, nothing is lost", () => {

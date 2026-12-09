@@ -19,10 +19,10 @@ export async function loadPracticeData() {
   return { attempts, tests, vocab, errors, occurrences, notes, notebooks, submissions, bookOrder: loadBookOrder() };
 }
 
-// Everything the Dashboard needs: the practice data plus the warm-up sessions.
+// Everything the Dashboard needs: the practice data, the warm-up sessions and the PTE practice logs and mock tests.
 export async function loadDashboardData() {
-  const [data, sessions] = await Promise.all([loadPracticeData(), list("sessions")]);
-  return { ...data, sessions };
+  const [data, sessions, pteLogs, pteMocks] = await Promise.all([loadPracticeData(), list("sessions"), list("pte_logs"), list("pte_mocks")]);
+  return { ...data, sessions, pteLogs, pteMocks };
 }
 
 // Only https:// links are accepted (and shown): imported backups could contain anything.
