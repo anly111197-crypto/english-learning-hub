@@ -1,4 +1,5 @@
 // Pure logic for backup validation and merging (spec 7.2). No IndexedDB, no DOM: runs under `node --test`.
+import { mergedExamsField } from "./exam.js";
 import { APP_ID, SCHEMA_VERSION, STORE_NAMES, KEY_FIELD, NATURAL_KEY, withDerived } from "./schema.js";
 
 export const TOMBSTONE_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
@@ -135,6 +136,7 @@ function collapseNatural(store, records, idMap) {
       const newest = [...live].sort(byUpdated).at(-1);
       const oldest = [...live].sort(byCreated)[0];
       result = { ...newest, id: oldest.id, createdAt: oldest.createdAt, updatedAt: newest.updatedAt };
+      Object.assign(result, mergedExamsField(...live)); // one card / one error that belongs to both parts
       if (store === "vocab") result.contexts = unionContexts([...live].sort(byCreated));
       if (store === "errors") {
         result.occurrences = live.reduce((sum, r) => sum + (Number(r.occurrences) || 0), 0);

@@ -11,6 +11,7 @@ import { loadDashboardData } from "../services/practice-store.js";
 import { computeDashboard } from "../services/dashboard-stats.js";
 import { formatBand } from "../services/bands.js";
 import { isoDate } from "../services/leitner.js";
+import { getExam } from "../services/exam.js";
 
 const REASONS = { pinned: "Đã ghim", continue: "Tiếp tục cuốn đang làm", "next-book": "Cuốn kế tiếp", start: "Bắt đầu từ đầu" };
 const SKILL_KEYS = ["L", "R", "W", "S"];
@@ -132,7 +133,10 @@ export function dashboardView(container) {
     countPendingByKind().catch(() => ({ vocab: 0, errors: 0, sentences: 0 })).then((pending) => {
       if (!container.contains(body)) return;
       const schedule = scheduleSection({ record: scheduleRecord, attempts: data.attempts, today: isoDate(), onChange: load });
-      body.replaceChildren(...[hero(d), schedule, statCards(d), enrichCard(pending), activitySection(d)].filter(Boolean));
+      const examNote = getExam() === "pte"
+        ? h("p", { class: "exam-note", dataset: { role: "exam-note" } }, "Dashboard PTE sắp có (bước P2). Các số liệu dưới đây là của phần IELTS và chưa tách theo phần.")
+        : null;
+      body.replaceChildren(...[examNote, hero(d), schedule, statCards(d), enrichCard(pending), activitySection(d)].filter(Boolean));
     });
   }).catch((err) => {
     if (container.contains(body)) body.replaceChildren(h("p", { class: "form-error" }, `Không đọc được dữ liệu: ${err.message}`));

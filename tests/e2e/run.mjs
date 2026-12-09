@@ -52,6 +52,8 @@ const waitFor = async (expr, ms = 20000) => { const t = Date.now(); while (Date.
 
 await send("Runtime.enable");
 await send("Page.enable");
+// The part (IELTS / PTE) is asked once per tab session: every scenario except `exam` starts as if it was already chosen.
+if (scenario !== "exam" && scenario !== "exam-m") await send("Page.addScriptToEvaluateOnNewDocument", { source: "try { sessionStorage.setItem('elh.examChosen', '1'); } catch (e) {}" });
 await send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: dlDir });
 
 const go = async (url, w = 1280, h = 800) => {
@@ -3292,6 +3294,278 @@ try {
     const sum2 = await text(".wu-summary");
     ok("summary without step 3: nothing about sentences", !/câu dùng|Câu hay|Bỏ qua: \d+ câu/.test(sum2) && !/\/\d+ câu/.test(sum2), sum2.replace(/\s+/g, " "));
     await shot(`${tag}-warmup-nostep3.png`);
+    console.log(fails === 0 ? "\nALL PASS" : `\n${fails} FAILED`);
+  } else if (scenario === "exam" || scenario === "exam-m") {
+    // Step P1a: the IELTS | PTE start screen and switch, route rules, PTE sources in quick capture (3 tabs), one card for both
+    // parts, backup. Everything is typed with the real keyboard where the learner would type it. Sentences are invented.
+    let fails = 0;
+    const ok = (name, cond, detail = "") => { if (!cond) fails++; console.log(`${cond ? "PASS" : "FAIL"}  ${name}${detail !== "" ? " — " + detail : ""}`); };
+    const mobile = scenario === "exam-m";
+    const tag = mobile ? "em" : "ed";
+    const [W, H] = mobile ? [390, 844] : [1280, 800];
+    const keyEv = async (key, { code, vk, text, modifiers = 0 }) => {
+      await send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode: vk, text, modifiers });
+      await send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: vk, modifiers });
+    };
+    const KEYS = { Enter: { code: "Enter", vk: 13, text: "\r" }, Tab: { code: "Tab", vk: 9 } };
+    const press = (name) => keyEv(name, KEYS[name]);
+    const alt = (n) => keyEv(String(n), { code: `Digit${n}`, vk: 48 + n, modifiers: 1 });
+    const digit = (n) => keyEv(String(n), { code: `Digit${n}`, vk: 48 + n, text: String(n) });
+    const pressChar = (c) => keyEv(c, { code: "Key" + c.toUpperCase(), vk: c.toUpperCase().charCodeAt(0), text: c });
+    const typeText = (t) => send("Input.insertText", { text: t });
+    const ev = (e) => evalJs(e);
+    const text = (sel) => ev(`document.querySelector(${JSON.stringify(sel)})?.innerText ?? ''`);
+    const count = (sel) => ev(`document.querySelectorAll(${JSON.stringify(sel)}).length`);
+    const realClick = async (sel) => {
+      const r = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) throw new Error('no ' + ${JSON.stringify(sel)}); e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: r.x, y: r.y, button: "left", clickCount: 1 });
+      await sleep(350);
+    };
+    const dbRaw = (store) => ev(`new Promise(res => { const r = indexedDB.open('elh'); r.onsuccess = () => { const q = r.result.transaction('${store}').objectStore('${store}').getAll(); q.onsuccess = () => res(q.result); }; })`);
+    const dbLive = async (store) => (await dbRaw(store)).filter((x) => !x.deleted);
+    const sentences = async () => (await dbLive("notes")).filter((n) => n.kind === "sentence");
+    const toastText = () => text(".status-line > span");
+    const modalOpen = () => waitFor(`document.querySelector('dialog.modal[open]') && document.activeElement && document.activeElement.closest('dialog.modal')`, 5000);
+    const modalGone = () => waitFor(`!document.querySelector('dialog.modal[open]')`, 5000);
+    const noOverflow = () => ev(`document.documentElement.scrollWidth <= innerWidth`);
+    const setSelect = (sel, value) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event('change', { bubbles: true })); return e.value; })()`);
+    const setValue = (sel, value) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+    const hash = () => ev(`location.hash`);
+    const exam = () => ev(`localStorage.getItem('elh.exam')`);
+    const chosen = () => ev(`sessionStorage.getItem('elh.examChosen')`);
+    const display = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return e ? getComputedStyle(e).display : 'missing'; })()`);
+
+    // ---- Start screen: a fresh tab asks, and remembers the page that was asked for ----
+    await go(BASE + "#/vocab?due=1", W, H);
+    ok("a fresh tab session is sent to #/start and keeps the page that was asked for", await waitFor(`location.hash.startsWith('#/start')`, 8000) && (await hash()).includes("next=%2Fvocab%3Fdue%3D1"), await hash());
+    await waitFor(`document.querySelector('.exam-card')`, 4000);
+    ok("the screen: 'Hôm nay bạn luyện gì?', two big cards IELTS and PTE with their sub line and the keys 1 / 2", (await text(".start-title")) === "Hôm nay bạn luyện gì?" && (await count(".exam-card")) === 2 && (await text(".exam-card[data-exam=ielts]")).includes("Cambridge 10–19") && (await text(".exam-card[data-exam=pte]")).includes("PTE Academic") && (await text(".exam-card[data-exam=ielts] .kbd")) === "1" && (await text(".exam-card[data-exam=pte] .kbd")) === "2");
+    ok("the part chosen last time (IELTS by default) has the accent border and the focus", await ev(`document.querySelector('.exam-card.is-last')?.dataset.exam === 'ielts' && document.activeElement === document.querySelector('.exam-card[data-exam=ielts]')`));
+    ok("no sidebar, no tab bar, no FAB and no switch bar on this screen", (await display(".nav")) === "none" && (await display(".fab")) === "none" && (await display(".exam-bar")) === "none");
+    ok("the cards are big tap targets (>= 120px high, >= 44px wide) and the page does not scroll sideways", await ev(`[...document.querySelectorAll('.exam-card')].every((c) => { const r = c.getBoundingClientRect(); return r.height >= 120 && r.width >= 44; })`) && await noOverflow());
+    await shot(`${tag}-start.png`);
+
+    // ---- Choose PTE with the key 2 ----
+    await digit(2);
+    ok("key 2 chooses PTE: stored on this device, chosen for the session, and the asked page opens", await waitFor(`location.hash === '#/vocab?due=1'`, 5000) && (await exam()) === "pte" && (await chosen()) === "1", `${await hash()} ${await exam()} ${await chosen()}`);
+    await waitFor(`document.querySelector('.vocab-head')`, 6000);
+    ok("the page is marked as PTE: body[data-exam], a chip beside the title, the switch button says 'Phần: PTE'", (await ev(`document.body.dataset.exam`)) === "pte" && (await ev(`getComputedStyle(document.querySelector('.page-title'), '::after').content`)) === '"PTE"' && (await ev(`[...document.querySelectorAll('.exam-switch')].every((b) => b.innerText.replace(/\\s+/g, ' ').trim() === 'Phần: PTE ⇄' || b.textContent.replace(/\\s+/g, ' ').includes('PTE'))`)));
+    ok("the 2nd nav item is now PTE Practice, linking to #/pte", (await ev(`document.querySelector('[data-nav=practice]').getAttribute('href')`)) === "#/pte" && (await ev(`document.querySelector('[data-nav=practice] .nav-label-full').textContent`)) === "PTE Practice" && (await ev(`document.querySelector('[data-nav=practice] .nav-label-short').textContent`)) === "PTE");
+    if (mobile) {
+      ok("390px: the switch lives in a bar on top of the page (>= 44px high, nothing hidden by the tab bar), the sidebar copy is hidden", (await display(".exam-bar")) === "flex" && (await display(".nav .exam-switch")) === "none" && await ev(`document.querySelector('.exam-bar .exam-switch').getBoundingClientRect().height >= 44`) && await noOverflow());
+    } else {
+      ok("desktop: the switch sits under the logo in the sidebar, the bar is hidden", (await display(".exam-bar")) === "none" && (await display(".nav .exam-switch")) !== "none" && await ev(`(() => { const s = document.querySelector('.nav .exam-switch').getBoundingClientRect(); const b = document.querySelector('.nav-brand').getBoundingClientRect(); const l = document.querySelector('.nav-list').getBoundingClientRect(); return s.top >= b.bottom - 1 && s.bottom <= l.top + 1; })()`));
+    }
+    await shot(`${tag}-pte-vocab.png`);
+
+    // ---- The PTE page for now ----
+    await ev(`document.querySelector('[data-nav=practice]').click()`);
+    await waitFor(`location.hash === '#/pte'`, 4000);
+    ok("#/pte is the page 'PTE Practice (sắp có)', and its nav item is marked", (await text(".pte-soon .page-title")).startsWith("PTE Practice") && (await text(".pte-soon .page-title")).includes("sắp có") && (await ev(`document.querySelector('[data-nav=practice]').getAttribute('aria-current')`)) === "page");
+    await shot(`${tag}-pte-soon.png`);
+
+    // ---- Reload: no question; a new tab: the question again with PTE highlighted ----
+    await send("Page.reload");
+    await sleep(1300);
+    ok("reload in the same tab does not ask again", (await hash()) === "#/pte" && (await chosen()) === "1");
+    await ev(`sessionStorage.removeItem('elh.examChosen')`);
+    await send("Page.reload");
+    await sleep(1300);
+    ok("a new tab (empty session) asks again, with PTE highlighted (the last choice)", (await hash()).startsWith("#/start") && await ev(`document.querySelector('.exam-card.is-last')?.dataset.exam === 'pte'`));
+    await realClick(".exam-card[data-exam=pte]");
+    ok("a click on the card works too: it opens the page that was asked for (#/pte)", await waitFor(`location.hash === '#/pte' && document.querySelector('.pte-soon')`, 8000), await hash());
+    await go(BASE + "#/", W, H);
+    ok("the Dashboard in the PTE part has a note that the PTE Dashboard is coming (step P2)", await waitFor(`document.querySelector('[data-role=exam-note]')`, 8000) && (await text("[data-role=exam-note]")).includes("Dashboard PTE sắp có"));
+    await shot(`${tag}-pte-dashboard.png`);
+
+    // ---- Route rules ----
+    await go(BASE + "#/practice", W, H);
+    ok("#/practice while in PTE switches to IELTS with a message", await waitFor(`localStorage.getItem('elh.exam') === 'ielts'`, 5000) && (await toastText()).includes("Đã chuyển sang phần IELTS") && (await ev(`document.body.dataset.exam`)) === "ielts" && (await ev(`document.querySelector('[data-nav=practice]').getAttribute('href')`)) === "#/practice", await toastText());
+    await go(BASE + "#/pte", W, H);
+    ok("#/pte while in IELTS switches to PTE", await waitFor(`localStorage.getItem('elh.exam') === 'pte'`, 5000) && (await toastText()).includes("Đã chuyển sang phần PTE"));
+    for (const route of ["#/", "#/vocab", "#/vocab/sentences", "#/errors", "#/warmup", "#/ai/writing", "#/ai/speaking"]) {
+      await go(BASE + route, W, H);
+      await sleep(500);
+      ok(`${route} is shared: it does not change the part (still PTE)`, (await exam()) === "pte" && (await hash()) === route.slice(0), `${await exam()} ${await hash()}`);
+    }
+    await ev(`localStorage.setItem('elh.exam', 'ielts')`);
+    for (const route of ["#/vocab", "#/errors"]) {
+      await go(BASE + route, W, H);
+      await sleep(400);
+      ok(`${route} does not change IELTS either`, (await exam()) === "ielts");
+    }
+    await go(BASE + "#/", W, H);
+    await waitFor(`document.querySelector('[data-role=due-chip]')`, 8000);
+    ok("the Dashboard note exists only in the PTE part", (await count("[data-role=exam-note]")) === 0);
+    // the dev page is never sent to the question
+    await ev(`sessionStorage.removeItem('elh.examChosen')`);
+    await go(BASE + "?dev=1#/dev", W, H);
+    await sleep(600);
+    ok("#/dev (?dev=1) is not sent to #/start even in a fresh session", (await hash()) === "#/dev", await hash());
+    await ev(`sessionStorage.setItem('elh.examChosen', '1')`);
+
+    // ---- The switch bar is a bar of normal pages only (phones) ----
+    if (mobile) {
+      await go(BASE + "#/vocab", W, H);
+      await sleep(400);
+      ok("390px: the bar is on a normal page", (await display(".exam-bar")) === "flex");
+      for (const [route, name] of [["#/warmup", "warm-up"], ["#/practice/15/1/R", "practice screen"], ["#/errors/exercise/none", "exercise from mistakes"], ["#/start", "start screen"]]) {
+        await go(BASE + route, W, H);
+        await sleep(600);
+        ok(`390px: no bar on the ${name} (like the tab bar and the FAB)`, (await display(".exam-bar")) === "none", `${route} -> ${await hash()}`);
+      }
+    }
+
+    // ---- Quick capture in the PTE part ----
+    await ev(`localStorage.setItem('elh.exam', 'pte')`);
+    await go(BASE + "#/vocab", W, H);
+    await waitFor(`document.querySelector('.vocab-head')`, 6000);
+    await pressChar("n");
+    await modalOpen();
+    ok("the capture form is titled 'Ghi nhanh · PTE'; the source block has 'Dạng câu' (22 types in 3 groups) and 'Mã đề / ghi chú nguồn', no Cam/Test", (await text(".modal-title")) === "Ghi nhanh · PTE" && (await count("#qc-task option")) === 23 && (await count("#qc-task optgroup")) === 3 && (await ev(`[...document.querySelectorAll('#qc-task optgroup')].map((g) => g.label + ':' + g.children.length).join()`)) === "Speaking & Writing:9,Reading:5,Listening:8" && (await count("#qc-ref")) === 1 && (await count("#qc-book")) === 0);
+    ok("the ref box allows 40 characters", (await ev(`document.getElementById('qc-ref').maxLength`)) === 40);
+    if (mobile) ok("390px: the PTE capture form has no horizontal overflow", await noOverflow());
+    await shot(`${tag}-pte-capture.png`);
+    await alt(1);
+    await sleep(100);
+    await typeText("mitigate");
+    await press("Tab");
+    await typeText("Describe how cities mitigate the heat.");
+    await setSelect("#qc-task", "DI");
+    await setValue("#qc-ref", "Mock 3");
+    await press("Enter");
+    await modalGone();
+    await sleep(400);
+    let words = await dbLive("vocab");
+    const mit = words.find((w) => w.word === "mitigate");
+    ok("PTE word: exams ['pte'], context source { exam: 'pte', task: 'DI', ref: 'Mock 3' }, the occurrence the same", words.length === 1 && JSON.stringify(mit.exams) === '["pte"]' && JSON.stringify(mit.contexts[0].source) === '{"exam":"pte","task":"DI","ref":"Mock 3"}' && JSON.stringify((await dbLive("occurrences"))[0].source) === '{"exam":"pte","task":"DI","ref":"Mock 3"}', JSON.stringify(mit));
+    // second word: the source of the previous PTE save is filled in (3-hour rule, same part)
+    await pressChar("n");
+    await modalOpen();
+    ok("N reopens with the previous PTE source filled in (Describe Image, Mock 3)", (await ev(`document.getElementById('qc-task').value`)) === "DI" && (await ev(`document.getElementById('qc-ref').value`)) === "Mock 3");
+    await alt(1);
+    await sleep(100);
+    await typeText("retell");
+    await press("Enter");
+    await modalGone();
+    await sleep(400);
+    words = await dbLive("vocab");
+    ok("2 PTE words, both labelled PTE only", words.length === 2 && words.every((w) => JSON.stringify(w.exams) === '["pte"]'));
+    // error
+    await pressChar("n");
+    await modalOpen();
+    await alt(2);
+    await sleep(100);
+    await typeText("The chart show a rise in sales.");
+    await press("Enter");
+    await modalGone();
+    await sleep(400);
+    let errs = await dbLive("errors");
+    ok("PTE error: exams ['pte'] and the PTE source on its occurrence", errs.length === 1 && JSON.stringify(errs[0].exams) === '["pte"]' && (await dbLive("occurrences")).filter((o) => o.itemType === "error")[0].source.task === "DI", JSON.stringify(errs[0]));
+    // sentence
+    await pressChar("n");
+    await modalOpen();
+    await alt(3);
+    await sleep(150);
+    ok("Câu hay in PTE: 'Dùng cho' offers the 4 PTE values + Chung (no Task 1 / Task 2 / Speaking) and follows the source (Describe Image -> pte-di)", (await ev(`[...document.querySelectorAll('#qc-usage option')].map((o) => o.value).join()`)) === "pte-di,pte-rl,pte-we,pte-sum,general" && (await ev(`document.getElementById('qc-usage').value`)) === "pte-di");
+    await typeText("The image shows that sales rose sharply before levelling off.");
+    await setSelect("#qc-task", "WE");
+    ok("changing the question type to Write Essay moves 'Dùng cho' to pte-we (it was not chosen by hand)", (await ev(`document.getElementById('qc-usage').value`)) === "pte-we");
+    await setSelect("#qc-task", "DI");
+    ok("and back to Describe Image -> pte-di", (await ev(`document.getElementById('qc-usage').value`)) === "pte-di");
+    await ev(`document.getElementById('qc-sentence').focus()`);
+    await press("Enter");
+    await modalGone();
+    await sleep(400);
+    let sents = await sentences();
+    ok("PTE sentence: exams ['pte'], usage pte-di, source Describe Image", sents.length === 1 && JSON.stringify(sents[0].exams) === '["pte"]' && sents[0].usage === "pte-di" && sents[0].source.task === "DI" && sents[0].source.ref === "Mock 3", JSON.stringify(sents[0]));
+    ok("the Câu hay page shows the PTE usage label and the PTE source", await (async () => { await go(BASE + "#/vocab/sentences", W, H); await waitFor(`document.querySelector('.sent-card')`, 6000); const m = await text(".sent-card .sent-meta"); return m.includes("Describe Image") && m.includes("PTE · DI"); })());
+    await ev(`document.querySelector('.sent-card [data-role=open]').click()`);
+    await waitFor(`document.querySelector('dialog.sheet[open] #sp-usage')`, 4000);
+    ok("its panel offers the PTE values and keeps pte-di", (await ev(`document.getElementById('sp-usage').value`)) === "pte-di" && (await ev(`[...document.querySelectorAll('#sp-usage option')].map((o) => o.value).join()`)) === "pte-di,pte-rl,pte-we,pte-sum,general");
+    await ev(`document.querySelector('dialog.sheet .icon-btn').click()`);
+    await sleep(300);
+
+    // ---- One card for both parts ----
+    await ev(`localStorage.setItem('elh.exam', 'ielts')`);
+    await go(BASE + "#/vocab", W, H);
+    await waitFor(`document.querySelector('.vocab-head')`, 6000);
+    await pressChar("n");
+    await modalOpen();
+    ok("in IELTS the form is the usual one (Cam / Test / Kỹ năng / Phần), title 'Ghi nhanh'", (await text(".modal-title")) === "Ghi nhanh" && (await count("#qc-book")) === 1 && (await count("#qc-task")) === 0);
+    await alt(1);
+    await sleep(100);
+    await typeText("mitigate");
+    await press("Tab");
+    await typeText("Governments mitigate the risk of floods.");
+    await press("Enter");
+    await modalGone();
+    await sleep(400);
+    words = await dbLive("vocab");
+    const mit2 = words.find((w) => w.word === "mitigate");
+    ok("the same word saved in IELTS: still ONE card, exams ['ielts','pte'], both contexts, the toast says it was added to IELTS", words.length === 2 && JSON.stringify(mit2.exams) === '["ielts","pte"]' && mit2.contexts.length === 2 && (await toastText()).includes("đã thêm vào phần IELTS"), `${await toastText()} ${JSON.stringify(mit2.exams)}`);
+    ok("its box and review date are those of the old card (one Leitner box)", mit2.id === mit.id && mit2.box === 1 && mit2.nextReview === mit.nextReview);
+    await pressChar("n");
+    await modalOpen();
+    await alt(1);
+    await sleep(100);
+    await typeText("a brand new ielts word");
+    await press("Enter");
+    await modalGone();
+    await sleep(400);
+    ok("a new IELTS word is labelled IELTS only", JSON.stringify((await dbLive("vocab")).find((w) => w.word === "a brand new ielts word").exams) === '["ielts"]');
+    await pressChar("n");
+    await modalOpen();
+    await alt(2);
+    await sleep(100);
+    await typeText("The chart show a rise in sales.");
+    await press("Enter");
+    await modalGone();
+    await sleep(400);
+    errs = await dbLive("errors");
+    ok("the same wrong sentence in IELTS: one error, exams both parts, 2 occurrences, the toast says so", errs.length === 1 && JSON.stringify(errs[0].exams) === '["ielts","pte"]' && errs[0].occurrences === 2 && (await toastText()).includes("đã thêm vào phần IELTS"), `${await toastText()} ${JSON.stringify(errs[0])}`);
+    await pressChar("n");
+    await modalOpen();
+    await alt(3);
+    await sleep(150);
+    ok("in IELTS the Câu hay usage list is Task 1 / Task 2 / Speaking / Chung again", (await ev(`[...document.querySelectorAll('#qc-usage option')].map((o) => o.value).join()`)) === "task1,task2,speaking,general");
+    await typeText("  THE IMAGE SHOWS that sales rose sharply before levelling off. ");
+    await press("Enter");
+    await modalGone();
+    await sleep(400);
+    sents = await sentences();
+    ok("the same sentence in IELTS: still one sentence, now in both parts, nothing else changed; the toast says so", sents.length === 1 && JSON.stringify(sents[0].exams) === '["ielts","pte"]' && sents[0].usage === "pte-di" && (await toastText()).includes("đã thêm vào phần IELTS"), `${await toastText()} ${JSON.stringify(sents[0].exams)}`);
+    await pressChar("n");
+    await modalOpen();
+    await alt(3);
+    await sleep(150);
+    await typeText("The image shows that sales rose sharply before levelling off.");
+    await press("Enter");
+    await modalGone();
+    await sleep(400);
+    ok("saving it a third time only says it already exists", (await sentences()).length === 1 && (await toastText()).includes("không tạo thêm"), await toastText());
+
+    // ---- Backup -> wipe -> restore keeps labels and PTE sources ----
+    const rt = await ev(`(async () => {
+      const { buildBackup, importData } = await import('./js/services/backup.js');
+      const { exportRaw, clearAll } = await import('./js/services/repo.js');
+      const { buildPayload } = await import('./js/services/sync-drive.js');
+      const pick = async () => { const r = await exportRaw(); return JSON.stringify({ v: r.vocab.map((x) => [x.id, x.exams, x.contexts.map((c) => c.source)]).sort(), e: r.errors.map((x) => [x.id, x.exams]).sort(), n: r.notes.map((x) => [x.id, x.exams, x.source]).sort(), o: r.occurrences.map((x) => [x.id, x.source]).sort() }); };
+      const b = await buildBackup();
+      const before = await pick();
+      const payload = buildPayload(await exportRaw());
+      await clearAll();
+      await importData(JSON.parse(JSON.stringify(b)), 'replace', { autoBackup: false });
+      const after = await pick();
+      return { schema: b.schemaVersion, stores: Object.keys(b.data).length, same: before === after, inPayload: JSON.stringify(payload).includes('"exams":["ielts","pte"]'), hasPte: before.includes('"task":"DI"') && before.includes('["ielts","pte"]') && before.includes('"exam":"pte"') };
+    })()`);
+    ok("backup: schema 3 and 11 stores as before; wipe -> restore (replace) returns every label and PTE source identical", rt.schema === 3 && rt.stores === 11 && rt.same && rt.hasPte, JSON.stringify(rt));
+    ok("the Drive payload carries the labels", rt.inPayload);
+    await go(BASE + "#/vocab", W, H);
+    await waitFor(`document.querySelector('.vocab-head')`, 6000);
+    ok("after the restore the Vocabulary Bank shows the words (this step does not filter by part yet)", (await count(".vocab-table tbody tr, .vocab-card")) === 3);
+    if (mobile) ok("390px: the Vocabulary Bank has no horizontal overflow", await noOverflow());
+    await shot(`${tag}-ielts-vocab.png`);
     console.log(fails === 0 ? "\nALL PASS" : `\n${fails} FAILED`);
   } else if (scenario === "layout") {
     for (const [w, h, n] of [[1280, 800, "d"], [900, 800, "t"], [390, 800, "m"]]) {

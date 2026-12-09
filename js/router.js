@@ -7,12 +7,17 @@
 //          mount(), so the page is not rebuilt (used to open a panel over the matrix).
 //          Views also get the query of the hash as a plain object: "#/vocab?due=1" -> { due: "1" }.
 const routes = [];
+let guard = null; // function({ path, query, route }) -> a hash like "#/start" to go to instead, or null
 let outlet = null;
 let notFound = "/";
 let current = null; // the view that is mounted now
 
 export function addRoute(path, config) {
   routes.push({ path, ...config });
+}
+
+export function setRouteGuard(fn) {
+  guard = fn;
 }
 
 export function initRouter(viewEl, fallbackPath = "/") {
@@ -58,6 +63,12 @@ function resolve() {
   }
   if (!route || (route.validate && !route.validate(params))) {
     location.replace("#" + (route?.fallback ?? notFound));
+    return;
+  }
+
+  const redirect = guard?.({ path, query, route });
+  if (redirect) {
+    location.replace(redirect);
     return;
   }
 

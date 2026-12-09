@@ -4,14 +4,14 @@
 import { h, icon } from "../components/dom.js";
 import { speakButton } from "../components/speech.js";
 import { diffWords } from "../services/diff.js";
-import { sourceLabel } from "../services/taxonomy.js";
+import { sourceLabel, hasSource } from "../services/taxonomy.js";
 import { gradeAnswer } from "../services/leitner.js";
 
 const kbd = (t) => h("kbd", { class: "kbd" }, t);
 const OUTCOME_ICON = { correct: "i-check-circle", near: "i-minus-circle", wrong: "i-x-circle" };
 const letters = ["A", "B", "C", "D"];
 
-const sourceChip = (source) => (source?.book ? h("span", { class: "chip nowrap" }, sourceLabel(source)) : null);
+const sourceChip = (source) => (hasSource(source) ? h("span", { class: "chip nowrap" }, sourceLabel(source)) : null);
 const posChip = (pos) => (pos ? h("span", { class: "chip nowrap" }, pos) : null);
 
 function tokens(list, cls) {
@@ -63,7 +63,7 @@ function flashcard(q, hooks) {
   else back.append(h("p", { class: "muted" }, "Từ này chưa có nghĩa. Hãy nhớ lại qua câu bạn đã ghi rồi tự đánh giá."));
   if (q.context) {
     back.append(h("blockquote", { class: "wu-context" }, `“${q.context.sentence}”`,
-      q.context.source?.book ? h("footer", { class: "muted" }, sourceLabel(q.context.source)) : null));
+      hasSource(q.context.source) ? h("footer", { class: "muted" }, sourceLabel(q.context.source)) : null));
   }
   if (q.collocations.length) back.append(h("p", { class: "wu-chip-row" }, q.collocations.map((c) => h("span", { class: "wu-colloc" }, c))));
   if (q.synonyms.length) back.append(h("p", {}, h("strong", {}, "Đồng nghĩa: "), q.synonyms.join(", ")));
@@ -325,7 +325,7 @@ export function renderSentenceQuestion(q, hooks) {
     const mine = answerBox.value.trim();
     node.append(h("div", { class: "wu-answer-reveal", dataset: { role: "sentence-reveal" } },
       mine ? h("p", { class: "muted" }, h("strong", {}, "Câu bạn viết: "), mine) : null,
-      h("blockquote", { class: "wu-context" }, `“${q.sentence}”`, q.source?.book ? h("footer", { class: "muted" }, sourceLabel(q.source)) : null),
+      h("blockquote", { class: "wu-context" }, `“${q.sentence}”`, hasSource(q.source) ? h("footer", { class: "muted" }, sourceLabel(q.source)) : null),
       q.exampleEn ? h("p", {}, h("strong", {}, `Ví dụ của Claude${q.exampleTopic ? ` (${q.exampleTopic})` : ""}: `), q.exampleEn) : null,
       h("div", { class: "wu-self" },
         h("span", { class: "wu-self-label" }, "Tôi làm:"),

@@ -3,6 +3,7 @@ import { list, get, put, softDelete } from "./repo.js";
 import { cleanSource, saveWord, CaptureError } from "./capture.js";
 import { findDuplicate, cleanSentenceFields, liveSentences, topicSuggestions, reviewFields, isSentenceNote, sentenceFieldsToSave } from "./sentences.js";
 import { isoDate } from "./leitner.js";
+import { getExam, withExam } from "./exam.js";
 
 export async function loadSentenceData() {
   const [notes, vocab] = await Promise.all([list("notes"), list("vocab")]);
@@ -14,8 +15,9 @@ export async function loadTopicSuggestions() {
   return topicSuggestions(vocab, notes);
 }
 
-// Returns { status: "created" | "duplicate", note }. A duplicate is not saved (the existing note is returned).
-export async function saveSentence({ text, usage = "general", func = "", topic = "", myNote = "", source = null } = {}) {
+// Returns { status: "created" | "duplicate", note, examAdded? }. A duplicate is not saved again (the existing note is
+// returned); when it was saved in the other part only, this part is added to its exams (one sentence, both parts).
+export async function saveSentence({ text, usage = "general", func = "", topic = "", myNote = "", source = null, exam = getExam() } = {}) {
   let fields;
   try {
     fields = cleanSentenceFields({ text, usage, func, topic, myNote });
@@ -23,10 +25,14 @@ export async function saveSentence({ text, usage = "general", func = "", topic =
     throw new CaptureError(e.message);
   }
   const dup = findDuplicate(await list("notes"), fields.text);
-  if (dup) return { status: "duplicate", note: dup };
+  if (dup) {
+    const labels = withExam(dup, exam);
+    if (!labels.added) return { status: "duplicate", note: dup, examAdded: false };
+    return { status: "duplicate", note: await put("notes", { ...dup, exams: labels.exams }), examAdded: true };
+  }
   const note = await put("notes", {
     kind: "sentence", ...fields, source: cleanSource(source), favorite: false, enriched: false,
-    origin: "manual", links: [],
+    origin: "manual", links: [], exams: [exam],
   });
   return { status: "created", note };
 }

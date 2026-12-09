@@ -9,7 +9,7 @@ import { openEnrich } from "../components/enrich-modal.js";
 import { openQuickCapture } from "../components/quick-capture.js";
 import { foldForSearch } from "../services/dedupe.js";
 import { isDue, isoDate, addDays } from "../services/leitner.js";
-import { sourceLabel } from "../services/taxonomy.js";
+import { sourceLabel, sourceExam } from "../services/taxonomy.js";
 import { sourceKey } from "../services/dedupe.js";
 import { BOOKS } from "../services/progress.js";
 import { vocabCsv } from "../services/csv.js";
@@ -45,7 +45,7 @@ function derive() {
   for (const w of state.data.vocab) {
     const seen = new Map();
     for (const s of [...(byWord.get(w.id) ?? []).map((o) => o.source), ...(w.contexts ?? []).map((c) => c.source)]) {
-      if (s && s.book) seen.set(sourceKey(s), s);
+      if (s && sourceExam(s)) seen.set(sourceKey(s), s);
     }
     const sources = [...seen.values()];
     const text = foldForSearch([
@@ -326,7 +326,7 @@ function renderFilterOptions() {
   const { source, topic } = state.refs;
   const counts = new Map();
   for (const d of state.derived.values()) {
-    for (const k of new Set(d.sources.map((s) => `b${s.book}`))) counts.set(k, (counts.get(k) ?? 0) + 1);
+    for (const k of new Set(d.sources.filter((s) => s.book).map((s) => `b${s.book}`))) counts.set(k, (counts.get(k) ?? 0) + 1);
     for (const sk of ["W", "S"]) if (d.sources.some((s) => s.skill === sk)) counts.set(sk, (counts.get(sk) ?? 0) + 1);
   }
   const opt = (value, label, selected) => h("option", { value, selected: selected ? true : null }, label);

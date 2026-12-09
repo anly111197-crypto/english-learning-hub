@@ -117,6 +117,7 @@ function historyItem(o, error) {
   const s = o.source;
   const where = [];
   if (s?.book && s?.test) where.push(h("a", { class: "link", href: `#/practice/${s.book}/${s.test}` }, `Cam ${s.book} · Test ${s.test}`));
+  else if (s?.exam === "pte" && s.task) where.push(sourceLabel(s));
   else if (o.sessionId) where.push("Khởi động 15'");
   else if (o.submissionId) where.push("Bài viết");
   else where.push("Không gắn test");

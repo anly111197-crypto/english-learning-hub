@@ -6,6 +6,7 @@ import { statusAfterRecurrence } from "./errors.js";
 import { findAttempt, saveAttempt } from "./practice-store.js";
 import { countWords } from "./practice-run.js";
 import { cleanSource } from "./capture.js";
+import { getExam, withExam } from "./exam.js";
 import { findExistingError, findExistingVocab, errorKey, vocabKey, bandsRecord, overallInfo } from "./analysis.js";
 
 export async function loadStudioData() {
@@ -43,6 +44,7 @@ const blank = (v) => !String(v ?? "").trim();
 // sourceFor: { book, test, skill: "W" | "S", part } for the occurrence records.
 async function saveErrorRow(item, sub, source) {
   const today = isoDate();
+  const exam = getExam();
   const all = await list("errors");
   const existing = findExistingError(all, item);
   let saved;
@@ -60,13 +62,14 @@ async function saveErrorRow(item, sub, source) {
       explanationVi: blank(existing.explanationVi) ? item.explanationVi : existing.explanationVi,
       correctExample: blank(existing.correctExample) ? item.correctExample : existing.correctExample,
       ...(pending ? { signature: item.signature } : {}),
+      ...(withExam(existing, exam).added ? { exams: withExam(existing, exam).exams } : {}),
       enriched: true,
     });
   } else {
     saved = await put("errors", {
       original: item.original, corrected: item.corrected, type: item.type, signature: item.signature,
       explanationVi: item.explanationVi, correctExample: item.correctExample,
-      occurrences: 1, firstSeen: today, lastSeen: today, status: "new", warmupStreak: 0, enriched: true,
+      occurrences: 1, firstSeen: today, lastSeen: today, status: "new", warmupStreak: 0, enriched: true, exams: [exam],
     });
   }
   await put("occurrences", { itemType: "error", itemId: saved.id, source, submissionId: sub.id, sentence: item.original, date: today });
@@ -77,6 +80,7 @@ async function saveErrorRow(item, sub, source) {
 // contexts[] (the warm-up only uses sentences the learner wrote). An old card keeps its box, review date and lapses.
 async function saveVocabRow(item, sub, source) {
   const today = isoDate();
+  const exam = getExam();
   const all = await list("vocab");
   const existing = findExistingVocab(all, item.lemma, item.pos);
   let saved;
@@ -88,13 +92,14 @@ async function saveVocabRow(item, sub, source) {
       meaningVi: blank(existing.meaningVi) ? item.meaningVi : existing.meaningVi,
       collocations: unionStrings(existing.collocations, item.collocations),
       exampleEn: blank(existing.exampleEn) ? item.example : existing.exampleEn,
+      ...(withExam(existing, exam).added ? { exams: withExam(existing, exam).exams } : {}),
       enriched: true,
     });
   } else {
     saved = await put("vocab", {
       word: item.word, lemma: normalizeText(item.lemma), pos: item.pos, ipa: item.ipa, meaningVi: item.meaningVi,
       definitionEn: "", topic: "", collocations: item.collocations, synonyms: [], wordFamily: [],
-      contexts: [], exampleEn: item.example, box: 1, nextReview: addDays(today, 1), lapses: 0, lastReviewedAt: null, enriched: true,
+      contexts: [], exampleEn: item.example, box: 1, nextReview: addDays(today, 1), lapses: 0, lastReviewedAt: null, enriched: true, exams: [exam],
     });
   }
   await put("occurrences", { itemType: "vocab", itemId: saved.id, source, submissionId: sub.id, sentence: "", date: today });

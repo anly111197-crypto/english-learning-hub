@@ -1,0 +1,71 @@
+/* The IELTS | PTE part: the switch button, the title badge and the start screen (spec 11.2). Tokens only. */
+
+/* ---- Switch button: in the sidebar (>= 768) and in a bar on top of the page (phones) ---- */
+.exam-switch {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--tap-min); padding: 0 12px;
+  border: 1px solid var(--navy-border); border-radius: var(--radius); color: var(--on-navy); text-decoration: none;
+  font-size: var(--fs-label-lg); font-weight: 700; white-space: nowrap;
+}
+.exam-switch:hover { background: var(--navy-hover); }
+.exam-switch-arrow { color: var(--teal-400); }
+.nav .exam-switch { margin: 0 12px 4px; }
+.exam-bar { display: none; }
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .nav .exam-switch { margin: 0 6px 4px; flex-direction: column; justify-content: center; gap: 0; padding: 4px 0; }
+  .exam-switch-prefix { display: none; }
+  .exam-switch-name { font-size: var(--fs-label-md); }
+}
+
+@media (max-width: 767px) {
+  .nav .exam-switch { display: none; }
+  .exam-bar {
+    display: flex; justify-content: flex-end; position: sticky; top: 0; z-index: 5;
+    padding: var(--space-xs) var(--margin) 0; background: var(--bg);
+  }
+  .exam-bar .exam-switch { color: var(--navy-900); border-color: var(--border); background: var(--surface); }
+  .exam-bar .exam-switch:hover { background: var(--band-empty); }
+}
+
+/* Full screens (start, warm-up, practice, exercise from mistakes) have no bar, like they have no tab bar and no FAB. */
+body[data-route="start"] .exam-bar,
+body[data-route="warmup"] .exam-bar,
+body[data-route="practice-run"] .exam-bar,
+body[data-route="exercise"] .exam-bar { display: none; }
+
+/* ---- Which part am I in: a small chip beside every page title ---- */
+body[data-exam] .page-title::after {
+  content: "IELTS"; display: inline-block; margin-left: 10px; padding: 2px 10px; border: 1px solid var(--border); border-radius: 9999px;
+  font-size: var(--fs-label-md); font-weight: 700; line-height: 18px; vertical-align: middle; white-space: nowrap; color: var(--text-muted);
+}
+body[data-exam="pte"] .page-title::after { content: "PTE"; border-color: var(--teal-500); color: var(--navy-900); }
+.exam-note { margin-top: var(--space-sm); padding: var(--space-sm) var(--space-md); border-left: 4px solid var(--teal-500); border-radius: var(--radius); background: var(--surface); color: var(--text-muted); }
+
+/* ---- Start screen ---- */
+body[data-route="start"] .nav,
+body[data-route="start"] .fab { display: none; }
+body[data-route="start"] .app-main { margin-left: 0; padding-bottom: 0; }
+body[data-route="start"] .view { max-width: none; padding: var(--space-lg) var(--margin); }
+.start { min-height: calc(100vh - 2 * var(--space-lg)); min-height: calc(100dvh - 2 * var(--space-lg)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-xl); }
+.start-title { font-size: var(--fs-headline-lg); font-weight: 800; color: var(--navy-900); text-align: center; }
+.exam-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-lg); width: min(720px, 100%); }
+.exam-card {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-xs);
+  min-height: 180px; padding: var(--space-lg); border: 2px solid var(--border); border-radius: var(--radius-lg);
+  background: var(--surface); color: var(--navy-900); cursor: pointer; font: inherit;
+}
+.exam-card:hover { border-color: var(--navy-700); }
+.exam-card.is-last { border-color: var(--teal-500); }
+.exam-card:focus-visible { outline: 3px solid var(--teal-500); outline-offset: 2px; }
+.exam-card-name { font-size: var(--fs-headline-xl); font-weight: 800; }
+.exam-card-sub { color: var(--text-muted); font-size: var(--fs-body-md); }
+.exam-card .kbd { position: absolute; top: var(--space-sm); right: var(--space-sm); }
+.start-hint { max-width: 520px; text-align: center; }
+@media (max-width: 600px) {
+  .exam-cards { grid-template-columns: minmax(0, 1fr); }
+  .exam-card { min-height: 140px; }
+}
+
+.source-grid.is-pte { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 480px) { .source-grid.is-pte { grid-template-columns: minmax(0, 1fr); } }
+.pte-soon { display: flex; flex-direction: column; gap: var(--space-md); }

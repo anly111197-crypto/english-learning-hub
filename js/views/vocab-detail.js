@@ -13,8 +13,9 @@ function appearances(occurrences) {
   const groups = new Map();
   for (const o of occurrences) {
     const s = o.source;
-    const key = s?.book && s?.test ? `${s.book}-${s.test}` : "none";
-    const g = groups.get(key) ?? { key, book: s?.book, test: s?.test, count: 0 };
+    const pte = s?.exam === "pte" && s.task;
+    const key = pte ? `pte-${s.task}-${s.ref ?? ""}` : s?.book && s?.test ? `${s.book}-${s.test}` : "none";
+    const g = groups.get(key) ?? { key, book: pte ? undefined : s?.book, test: s?.test, pte: pte ? s : null, count: 0 };
     g.count++;
     groups.set(key, g);
   }
@@ -98,7 +99,7 @@ export function buildVocabDetail({ word, occurrences, topics, notes = [], notebo
   const where = appearances(occurrences);
   const appears = where.length
     ? h("ul", { class: "appear-list" }, where.map((g) => h("li", {},
-      g.book ? h("a", { class: "link", href: `#/practice/${g.book}/${g.test}` }, `Cam ${g.book} · Test ${g.test}`) : h("span", {}, "Không gắn test"),
+      g.book ? h("a", { class: "link", href: `#/practice/${g.book}/${g.test}` }, `Cam ${g.book} · Test ${g.test}`) : h("span", {}, g.pte ? sourceLabel(g.pte) : "Không gắn test"),
       h("span", { class: "muted nowrap" }, ` · ${g.count} lần`))))
     : h("p", { class: "muted" }, "Chưa có.");
 

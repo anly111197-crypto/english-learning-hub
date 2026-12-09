@@ -1,4 +1,5 @@
 // Fixed lists used by forms and labels. Pure data.
+import { pteTaskLabel, pteTask } from "./pte-taxonomy.js";
 
 // The 10 error groups (spec 6.7). `slug` is what is stored in errors.type.
 export const ERROR_TYPES = [
@@ -41,7 +42,12 @@ export function partLabel(skill, part) {
 }
 
 // source = { book, test, skill, part } or null.  long: "Cam 15 · Test 1 · Reading Passage 2"
+// A PTE source is { exam: "pte", task: "DI", ref: "APEUni #1234" } (spec 11.4): "PTE · Describe Image · APEUni #1234", short "PTE · DI".
 export function sourceLabel(source, { short = false } = {}) {
+  if (source?.exam === "pte" && source.task) {
+    const ref = String(source.ref ?? "").trim();
+    return short ? `PTE · ${source.task}` : ["PTE", pteTaskLabel(source.task), ref].filter(Boolean).join(" · ");
+  }
   if (!source || !source.book) return "Không gắn test";
   const skill = source.skill ? (short ? source.skill : SKILL_LABELS[source.skill]) : "";
   const part = source.skill && source.part ? partLabel(source.skill, source.part) : "";
@@ -52,6 +58,14 @@ export function sourceLabel(source, { short = false } = {}) {
   return `Cam ${source.book} · Test ${source.test}${skill ? ` · ${skill}${part ? " " + part : ""}` : ""}`;
 }
 
+export const hasSource = (source) => sourceExam(source) !== null;
+
+// Which part of the app a source belongs to: "pte", "ielts" (it has a book) or null (no source).
+export function sourceExam(source) {
+  if (!source) return null;
+  if (source.exam === "pte" && pteTask(source.task)) return "pte";
+  return source.book ? "ielts" : null;
+}
 
 // Writing task types offered in the Writing & Speaking screen (stored as submissions.taskType, sent to Claude as given).
 export const WRITING_TASK_TYPES = {
@@ -79,7 +93,20 @@ export const SENTENCE_FUNCTIONS = [
   { value: "other", label: "Khác" },
 ];
 
-export const SENTENCE_USAGE_VALUES = SENTENCE_USAGE.map((u) => u.value);
+// In the PTE part "Dùng cho" has its own values (spec 11.4); "Chung" stays.
+export const SENTENCE_USAGE_PTE = [
+  { value: "pte-di", label: "Describe Image" },
+  { value: "pte-rl", label: "Retell / SGD / RTS" },
+  { value: "pte-we", label: "Write Essay" },
+  { value: "pte-sum", label: "SWT / SST" },
+  { value: "general", label: "Chung" },
+];
+
+// The choices offered in the part that is open.
+export const sentenceUsageList = (exam) => (exam === "pte" ? SENTENCE_USAGE_PTE : SENTENCE_USAGE);
+
+// Every value that may be stored, whichever part wrote it.
+export const SENTENCE_USAGE_VALUES = [...new Set([...SENTENCE_USAGE, ...SENTENCE_USAGE_PTE].map((u) => u.value))];
 export const SENTENCE_FUNCTION_VALUES = SENTENCE_FUNCTIONS.map((f) => f.value);
-export const sentenceUsageLabel = (v) => SENTENCE_USAGE.find((u) => u.value === v)?.label ?? "Chung";
+export const sentenceUsageLabel = (v) => [...SENTENCE_USAGE, ...SENTENCE_USAGE_PTE].find((u) => u.value === v)?.label ?? "Chung";
 export const sentenceFunctionLabel = (v) => SENTENCE_FUNCTIONS.find((f) => f.value === v)?.label ?? "";

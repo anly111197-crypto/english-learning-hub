@@ -1,6 +1,7 @@
 // "Câu hay" (sentence bank): rules that need no database. A sentence is a record of the `notes` store with
 // kind: "sentence" and links: [] (so no test, word or error panel ever lists it). Pure functions, tested with node --test.
 import { normalizeText, foldForSearch } from "./dedupe.js";
+
 import {
   SENTENCE_USAGE_VALUES, SENTENCE_FUNCTION_VALUES, sentenceUsageLabel, sentenceFunctionLabel, PART_OPTIONS,
 } from "./taxonomy.js";
@@ -26,8 +27,15 @@ export function findDuplicate(notes, text, exceptId = null) {
   return liveSentences(notes).find((n) => n.id !== exceptId && sentenceKey(n.text) === key);
 }
 
-// "Dùng cho" suggested by the source: Speaking -> speaking, Writing Task 1/2 -> task1/task2, anything else -> null.
+// PTE question type -> "Dùng cho" (spec 11.4); the other types have no usage of their own.
+export const PTE_USAGE_OF_TASK = {
+  DI: "pte-di", RL: "pte-rl", SGD: "pte-rl", RTS: "pte-rl", WE: "pte-we", SWT: "pte-sum", SST: "pte-sum",
+};
+
+// "Dùng cho" suggested by the source: Speaking -> speaking, Writing Task 1/2 -> task1/task2, a PTE question type -> its
+// pte-* value, anything else -> null.
 export function usageFromSource(source) {
+  if (source?.exam === "pte") return PTE_USAGE_OF_TASK[source.task] ?? null;
   if (!source || !source.book) return null;
   if (source.skill === "S") return "speaking";
   if (source.skill === "W") {

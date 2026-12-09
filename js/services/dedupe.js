@@ -44,6 +44,7 @@ export function matchVocab(vocab, { lemma, pos = "" }) {
 
 export function sourceKey(source) {
   if (!source) return "";
+  if (source.exam === "pte") return ["pte", source.task ?? "", String(source.ref ?? "").trim()].join("|");
   return [source.book ?? "", source.test ?? "", source.skill ?? "", source.part ?? ""].join("|");
 }
 

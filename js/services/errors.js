@@ -1,5 +1,6 @@
 // Rules for grammar errors (spec 5.8, 6.4, 6.7). Pure functions, reused by the warm-up in Step 5.
 import { foldForSearch } from "./dedupe.js";
+import { mergedExamsField } from "./exam.js";
 import { addDays } from "./leitner.js";
 import { ERROR_TYPES, errorTypeLabel } from "./taxonomy.js";
 
@@ -56,6 +57,7 @@ export function mergeErrorFields(keep, drop) {
     lastSeen: latest(keep.lastSeen, drop.lastSeen),
     status,
     warmupStreak: Math.min(num(keep.warmupStreak), num(drop.warmupStreak)),
+    ...mergedExamsField(keep, drop),
     enriched: Boolean(keep.enriched && drop.enriched),
   };
 }

@@ -1,4 +1,8 @@
-import { addRoute, initRouter } from "./router.js";
+import { addRoute, initRouter, setRouteGuard } from "./router.js";
+import { startView } from "./views/start.js";
+import { pteSoonView } from "./views/pte-soon.js";
+import { getExam, setExam, examLabel, isExamChosen, routeExam } from "./services/exam.js";
+import { showToast } from "./components/toast.js";
 import { placeholderView } from "./views/placeholder.js";
 import { dashboardView } from "./views/dashboard.js";
 import { devView } from "./views/dev.js";
@@ -25,6 +29,8 @@ const ROUTES = [
   { path: "/vocab",               key: "vocab",              nav: "vocab",     title: "Vocabulary Bank" },
   { path: "/vocab/sentences",    key: "sentences",         nav: "vocab",     title: "Câu hay" },
   { path: "/errors",              key: "errors",             nav: "errors",    title: "Grammar Notebook" },
+  { path: "/start",              key: "start",              nav: null,        title: "Chọn phần" },
+  { path: "/pte",                key: "pte",                nav: "practice",  title: "PTE Practice (sắp có)" },
   { path: "/warmup",              key: "warmup",             nav: null,        title: "Khởi động 15'" },
 ];
 
@@ -38,6 +44,8 @@ const VIEWS = {
   sentences: sentencesView,
   errors: errorsView,
   warmup: warmupView,
+  start: startView,
+  pte: pteSoonView,
 };
 for (const r of ROUTES) addRoute(r.path, { ...r, view: VIEWS[r.key] ?? placeholderView(r.title) });
 
@@ -68,6 +76,44 @@ addRoute("/errors/exercise/:id", { key: "exercise", nav: "errors", title: "Bài 
 if (new URLSearchParams(location.search).get("dev") === "1") {
   addRoute("/dev", { key: "dev", nav: null, title: "Dev", view: devView });
 }
+
+// ---- The part of the app: IELTS or PTE (spec 11.2) ----
+// The second nav item follows the part; the switch buttons say which part is open.
+function applyExam() {
+  const exam = getExam();
+  const label = examLabel(exam);
+  document.body.dataset.exam = exam;
+  for (const btn of document.querySelectorAll(".exam-switch")) {
+    btn.querySelector(".exam-switch-name").textContent = label;
+    btn.setAttribute("aria-label", `Đang ở phần ${label}. Bấm để đổi phần`);
+  }
+  const link = document.querySelector('[data-nav="practice"]');
+  if (link) {
+    const pte = exam === "pte";
+    link.setAttribute("href", pte ? "#/pte" : "#/practice");
+    link.setAttribute("title", pte ? "PTE Practice" : "Cambridge Practice");
+    link.querySelector(".nav-label-full").textContent = pte ? "PTE Practice" : "Cambridge Practice";
+    link.querySelector(".nav-label-short").textContent = pte ? "PTE" : "Cambridge";
+  }
+}
+applyExam();
+document.addEventListener("elh:exam-changed", applyExam);
+
+// Before a route opens: ask for the part once per tab session (not for #/dev), and follow a link that belongs to one part only
+// (#/practice* is IELTS, #/pte* is PTE). Shared routes never change the part.
+setRouteGuard(({ path, query }) => {
+  if (path === "/start" || path === "/dev") return null;
+  if (!isExamChosen()) {
+    const asked = path === "/" && Object.keys(query).length === 0 ? "" : `?next=${encodeURIComponent(location.hash.replace(/^#/, ""))}`;
+    return `#/start${asked}`;
+  }
+  const owner = routeExam(path);
+  if (owner && owner !== getExam()) {
+    setExam(owner);
+    showToast(`Đã chuyển sang phần ${examLabel(owner)}`);
+  }
+  return null;
+});
 
 mountBackupControls(document.getElementById("backup-controls"), "navy");
 initQuickCapture();

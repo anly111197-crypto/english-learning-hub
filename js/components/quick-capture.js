@@ -4,11 +4,13 @@
 import { openModal } from "./modal.js";
 import { showToast } from "./toast.js";
 import { h, autoGrow } from "./dom.js";
-import { saveWord, saveError, countPending } from "../services/capture.js";
+import { saveWord, saveError, countPending, MAX_REF_CHARS } from "../services/capture.js";
+import { getExam, examLabel } from "../services/exam.js";
+import { PTE_PARTS, pteTasksOfPart } from "../services/pte-taxonomy.js";
 import { saveSentence, loadTopicSuggestions } from "../services/sentence-ops.js";
 import { usageFromSource } from "../services/sentences.js";
 import { openEnrich } from "./enrich-modal.js";
-import { ERROR_TYPES, SKILL_LABELS, PART_OPTIONS, POS_OPTIONS, SENTENCE_USAGE, SENTENCE_FUNCTIONS } from "../services/taxonomy.js";
+import { ERROR_TYPES, SKILL_LABELS, PART_OPTIONS, POS_OPTIONS, SENTENCE_FUNCTIONS, sentenceUsageList } from "../services/taxonomy.js";
 import { BOOKS, TESTS } from "../services/progress.js";
 import { loadPracticeData } from "../services/practice-store.js";
 import { nextTest } from "../services/next-test.js";
@@ -17,7 +19,7 @@ import { pickDefaultSource } from "../services/capture-source.js";
 // The previous save is remembered (also across reloads, for 3 hours) so a run of captures on the same
 // test needs the source set only once.
 const LAST_KEY = "lastCapture";
-const memory = { tab: "word", last: null, usage: "general" }; // last = { source, at }; usage = "Dùng cho" of the previous sentence
+const memory = { tab: "word", last: null, usage: { ielts: "general", pte: "general" } }; // last = { source, at }; usage = "Dùng cho" of the previous sentence, per part
 const TABS = [["word", "Từ mới"], ["error", "Lỗi sai"], ["sentence", "Câu hay"]];
 
 function readLast() {
@@ -37,9 +39,10 @@ function writeLast(source) {
 }
 let active = false; // a capture form is open (or opening)
 
-// Source to pre-fill: the test whose panel is open; else the test of the previous save if it was within
-// the last 3 hours; else the "next" test.
-async function defaultSource() {
+// Source to pre-fill. IELTS: the test whose panel is open; else the test of the previous save if it was within the last
+// 3 hours; else the "next" test. PTE: the question type of the previous PTE save within 3 hours, else nothing.
+async function defaultSource(exam) {
+  if (exam === "pte") return pickDefaultSource({ exam, last: readLast() });
   const m = /^#\/practice\/(1\d)\/([1-4])$/.exec(location.hash);
   const panel = m ? { book: Number(m[1]), test: Number(m[2]) } : null;
   const last = readLast();
@@ -54,7 +57,24 @@ async function defaultSource() {
 
 const option = (value, label, selected) => h("option", { value: String(value), selected: selected ? true : null }, label);
 
-function sourceBlock(initial) {
+// PTE source (spec 11.4): the question type (22, grouped by part) and a free "Mã đề / ghi chú nguồn" (<= 40 characters).
+function pteSourceBlock(initial) {
+  const task = h("select", { id: "qc-task", class: "input" },
+    option("", "Chưa rõ dạng câu", !initial?.task),
+    PTE_PARTS.map((part) => h("optgroup", { label: part.label },
+      pteTasksOfPart(part.value).map((t) => option(t.code, `${t.name} · ${t.code}`, initial?.task === t.code)))));
+  const ref = h("input", { id: "qc-ref", class: "input", type: "text", maxlength: String(MAX_REF_CHARS), autocomplete: "off", autocapitalize: "none",
+    spellcheck: "false", placeholder: "ví dụ: APEUni #1234 hoặc Mock 3", value: initial?.ref ?? "" });
+  const field = (label, el, id) => h("div", { class: "field" }, h("label", { class: "field-label", for: id }, label), el);
+  const node = h("div", { class: "source-block", dataset: { exam: "pte" } },
+    h("p", { class: "field-label" }, "Nguồn"),
+    h("div", { class: "source-grid is-pte" }, field("Dạng câu", task, "qc-task"), field("Mã đề / ghi chú nguồn", ref, "qc-ref")));
+  const read = () => (task.value ? { exam: "pte", task: task.value, ref: ref.value } : null);
+  return { node, read };
+}
+
+function sourceBlock(initial, exam = "ielts") {
+  if (exam === "pte") return pteSourceBlock(initial);
   const book = h("select", { id: "qc-book", class: "input" },
     option("", "Không gắn test", !initial?.book),
     [...BOOKS].reverse().map((b) => option(b, `Cam ${b}`, initial?.book === b)));
@@ -99,26 +119,32 @@ export async function openQuickCapture({ source, tab, exact = false, onClose } =
   if (active) return;
   active = true;
   try {
-    const base = source ?? (await defaultSource());
+    const exam = getExam();
+    if (exam === "pte") {
+      const topics = await loadTopicSuggestions().catch(() => []);
+      buildForm(source?.exam === "pte" ? source : await defaultSource(exam), tab ?? memory.tab, onClose, topics, exam);
+      return;
+    }
+    const base = source ?? (await defaultSource(exam));
     const last = readLast()?.source ?? null;
     // Keep skill and part from the previous save only when it was the same test.
     const same = base && last && last.book === base.book && last.test === base.test;
     const initial = exact ? base ?? null : base ? { ...base, skill: base.skill ?? (same ? last.skill : null), part: base.part ?? (same ? last.part : null) } : null;
     const topics = await loadTopicSuggestions().catch(() => []);
-    buildForm(initial, tab ?? memory.tab, onClose, topics);
+    buildForm(initial, tab ?? memory.tab, onClose, topics, exam);
   } catch (err) {
     active = false;
     showToast(err.message || "Không mở được Ghi nhanh.", "error");
   }
 }
 
-function buildForm(initialSource, initialTab, onClose, topics = []) {
+function buildForm(initialSource, initialTab, onClose, topics = [], exam = "ielts") {
   const values = { word: "", context: "", wrong: "", right: "", type: "", sentence: "", usage: "", func: "", topic: "", myNote: "" };
   let usageTouched = false;
   let tab = initialTab;
   let busy = false;
 
-  const source = sourceBlock(initialSource);
+  const source = sourceBlock(initialSource, exam);
   const tabs = h("div", { class: "seg", role: "tablist", "aria-label": "Loại ghi nhanh" });
   const fields = h("div", { class: "form-fields" });
   const error = h("p", { class: "form-error", role: "alert", hidden: true });
@@ -158,8 +184,8 @@ function buildForm(initialSource, initialTab, onClose, topics = []) {
         field("Từ hoặc collocation", word, "qc-word"),
         field("Câu ngữ cảnh (không bắt buộc)", textarea("qc-ctx", "context", "Câu bạn gặp từ này"), "qc-ctx"));
     } else if (tab === "sentence") {
-      if (!values.usage) values.usage = usageFromSource(source.read()) ?? memory.usage;
-      const usage = h("select", { id: "qc-usage", class: "input" }, SENTENCE_USAGE.map((u) => option(u.value, u.label, values.usage === u.value)));
+      if (!values.usage) values.usage = usageFromSource(source.read()) ?? memory.usage[exam];
+      const usage = h("select", { id: "qc-usage", class: "input" }, sentenceUsageList(exam).map((u) => option(u.value, u.label, values.usage === u.value)));
       usage.addEventListener("change", () => { values.usage = usage.value; usageTouched = true; });
       const func = h("select", { id: "qc-func", class: "input" }, option("", "Chưa chọn", values.func === ""), SENTENCE_FUNCTIONS.map((f) => option(f.value, f.label, values.func === f.value)));
       func.addEventListener("change", () => { values.func = func.value; });
@@ -203,7 +229,7 @@ function buildForm(initialSource, initialTab, onClose, topics = []) {
       const src = source.read();
       let message;
       if (tab === "word") {
-        const res = await saveWord({ text: values.word, sentence: values.context, source: src, targetId });
+        const res = await saveWord({ text: values.word, sentence: values.context, source: src, targetId, exam });
         if (res.status === "needs-choice") {
           showChoice(res.matches);
           return;
@@ -211,14 +237,14 @@ function buildForm(initialSource, initialTab, onClose, topics = []) {
         const n = await countPending();
         message = res.status === "created"
           ? `Đã lưu · ${n} mục chờ hoàn thiện`
-          : `"${res.vocab.word}" đã có trong kho${res.contextAdded ? ", đã thêm ngữ cảnh" : ""} · ${n} mục chờ hoàn thiện`;
+          : `"${res.vocab.word}" đã có trong kho${res.contextAdded ? ", đã thêm ngữ cảnh" : ""}${res.examAdded ? `, đã thêm vào phần ${examLabel(exam)}` : ""} · ${n} mục chờ hoàn thiện`;
       } else if (tab === "sentence") {
-        const res = await saveSentence({ text: values.sentence, usage: values.usage, func: values.func, topic: values.topic, myNote: values.myNote, source: src });
-        memory.usage = values.usage || memory.usage;
+        const res = await saveSentence({ text: values.sentence, usage: values.usage, func: values.func, topic: values.topic, myNote: values.myNote, source: src, exam });
+        memory.usage[exam] = values.usage || memory.usage[exam];
         writeLast(src);
         modal.close();
         if (res.status === "duplicate") {
-          showToast("Câu này đã có trong Câu hay, không tạo thêm.", "ok", { label: "Xem câu", onClick: () => { location.hash = `#/vocab/sentences?id=${res.note.id}`; } });
+          showToast(res.examAdded ? `Câu này đã có trong Câu hay, đã thêm vào phần ${examLabel(exam)}.` : "Câu này đã có trong Câu hay, không tạo thêm.", "ok", { label: "Xem câu", onClick: () => { location.hash = `#/vocab/sentences?id=${res.note.id}`; } });
           return;
         }
         document.dispatchEvent(new CustomEvent("elh:data-changed"));
@@ -226,11 +252,11 @@ function buildForm(initialSource, initialTab, onClose, topics = []) {
         showToast(`Đã lưu câu · ${n} mục chờ hoàn thiện`, "ok", { label: "Hoàn thiện với Claude", onClick: () => openEnrich("sentence") });
         return;
       } else {
-        const res = await saveError({ original: values.wrong, corrected: values.right, type: values.type, source: src });
+        const res = await saveError({ original: values.wrong, corrected: values.right, type: values.type, source: src, exam });
         const n = await countPending();
         message = res.status === "created"
           ? `Đã lưu · ${n} mục chờ hoàn thiện`
-          : `Lỗi này đã có, đã tính thêm một lần gặp · ${n} mục chờ hoàn thiện`;
+          : `Lỗi này đã có, đã tính thêm một lần gặp${res.examAdded ? `, đã thêm vào phần ${examLabel(exam)}` : ""} · ${n} mục chờ hoàn thiện`;
       }
       writeLast(src);
       modal.close();
@@ -286,7 +312,7 @@ function buildForm(initialSource, initialTab, onClose, topics = []) {
     h("button", { type: "button", class: "btn btn-text", onClick: () => modal.close() }, "Hủy"),
     h("button", { type: "button", class: "btn btn-primary", onClick: () => submit() }, "Lưu (Enter)"));
 
-  const modal = openModal({ title: "Ghi nhanh", content: formNode, footer: footerNode, onClose: () => { active = false; onClose?.(); } });
+  const modal = openModal({ title: exam === "pte" ? "Ghi nhanh · PTE" : "Ghi nhanh", content: formNode, footer: footerNode, onClose: () => { active = false; onClose?.(); } });
   render(false);
   fields.querySelector("input, textarea")?.focus();
 }

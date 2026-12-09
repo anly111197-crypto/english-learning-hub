@@ -7,7 +7,8 @@ import { showToast } from "../components/toast.js";
 import { openEnrich } from "../components/enrich-modal.js";
 import { openQuickCapture } from "../components/quick-capture.js";
 import { vocabTabs } from "../components/vocab-tabs.js";
-import { sourceLabel, SENTENCE_USAGE, SENTENCE_FUNCTIONS, sentenceUsageLabel, sentenceFunctionLabel } from "../services/taxonomy.js";
+import { sourceLabel, hasSource, SENTENCE_FUNCTIONS, sentenceUsageLabel, sentenceFunctionLabel, sentenceUsageList } from "../services/taxonomy.js";
+import { getExam } from "../services/exam.js";
 import { filterSentences, sentenceStats, NO_TOPIC } from "../services/sentences.js";
 import { loadSentenceData, updateSentence, setFavorite, deleteSentence, addPhraseToVocab } from "../services/sentence-ops.js";
 
@@ -20,7 +21,7 @@ const opt = (value, label, selected) => h("option", { value, selected: selected 
 
 // ---- List ----
 function sourceChip(n) {
-  return n.source?.book ? h("span", { class: "chip nowrap" }, sourceLabel(n.source, { short: true })) : null;
+  return hasSource(n.source) ? h("span", { class: "chip nowrap" }, sourceLabel(n.source, { short: true })) : null;
 }
 
 function starButton(n) {
@@ -78,7 +79,9 @@ function renderFilterOptions() {
   const f = state.filters;
   const topics = state.data.topics;
   if (f.topic && f.topic !== NO_TOPIC && !topics.some((t) => t.toLowerCase() === f.topic.toLowerCase())) f.topic = "";
-  state.refs.usage.replaceChildren(opt("", "Mọi nơi dùng", !f.usage), ...SENTENCE_USAGE.map((u) => opt(u.value, u.label, f.usage === u.value)));
+  const usages = sentenceUsageList(getExam());
+  if (f.usage && !usages.some((u) => u.value === f.usage)) f.usage = "";
+  state.refs.usage.replaceChildren(opt("", "Mọi nơi dùng", !f.usage), ...usages.map((u) => opt(u.value, u.label, f.usage === u.value)));
   state.refs.func.replaceChildren(opt("", "Mọi chức năng", !f.func), ...SENTENCE_FUNCTIONS.map((x) => opt(x.value, x.label, f.func === x.value)));
   state.refs.topic.replaceChildren(opt("", "Mọi chủ đề", !f.topic), ...topics.map((t) => opt(t, t, f.topic === t)), opt(NO_TOPIC, "Chưa có chủ đề", f.topic === NO_TOPIC));
 }
@@ -122,7 +125,10 @@ function panelFor(n) {
 
   const text = h("textarea", { id: "sp-text", class: "input textarea", rows: "3", dataset: { f: "text" } }, form.text);
   text.addEventListener("input", () => { form.text = text.value; });
-  const usage = h("select", { id: "sp-usage", class: "input", dataset: { f: "usage" } }, SENTENCE_USAGE.map((u) => opt(u.value, u.label, form.usage === u.value)));
+  // The choices of the open part, plus the value the sentence already has (it may come from the other part).
+  const usageChoices = sentenceUsageList(getExam()).slice();
+  if (!usageChoices.some((u) => u.value === form.usage)) usageChoices.push({ value: form.usage, label: sentenceUsageLabel(form.usage) });
+  const usage = h("select", { id: "sp-usage", class: "input", dataset: { f: "usage" } }, usageChoices.map((u) => opt(u.value, u.label, form.usage === u.value)));
   usage.addEventListener("change", () => { form.usage = usage.value; });
   const func = h("select", { id: "sp-func", class: "input", dataset: { f: "func" } }, opt("", "Chưa chọn", !form.func), ...SENTENCE_FUNCTIONS.map((x) => opt(x.value, x.label, form.func === x.value)));
   func.addEventListener("change", () => { form.func = func.value; });
@@ -162,7 +168,7 @@ function panelFor(n) {
     h("button", { type: "button", class: "btn btn-outline", dataset: { role: "sentence-enrich" }, onClick: () => openEnrich("sentence", { selectedIds: [n.id] }) }, "Hoàn thiện câu này với Claude"));
 
   return h("div", { class: "sent-panel" },
-    h("div", { class: "sent-panel-top" }, starButton(n), h("span", { class: "muted" }, n.source?.book ? sourceLabel(n.source) : "Không gắn test")),
+    h("div", { class: "sent-panel-top" }, starButton(n), h("span", { class: "muted" }, hasSource(n.source) ? sourceLabel(n.source) : "Không gắn test")),
     h("form", { class: "form", novalidate: true, onSubmit: (e) => e.preventDefault() },
       field("Câu", text, "sp-text"),
       h("div", { class: "sent-two" }, field("Dùng cho", usage, "sp-usage"), field("Chức năng", func, "sp-func")),

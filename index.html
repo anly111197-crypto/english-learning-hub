@@ -30,6 +30,7 @@
   <link rel="stylesheet" href="css/exercise.css">
   <link rel="stylesheet" href="css/schedule.css">
   <link rel="stylesheet" href="css/sentences.css">
+  <link rel="stylesheet" href="css/exam.css">
 </head>
 <body>
   <!-- SVG icon sprite (inline, no external icon font) -->
@@ -61,6 +62,7 @@
         <span class="nav-brand-sub">Cambridge IELTS 10–19</span>
       </span>
     </div>
+    <a class="exam-switch" href="#/start" aria-label="Đang ở phần IELTS. Bấm để đổi phần"><span class="exam-switch-prefix">Phần:&nbsp;</span><span class="exam-switch-name">IELTS</span><span class="exam-switch-arrow" aria-hidden="true">⇄</span></a>
     <ul class="nav-list">
       <li><a class="nav-link" href="#/" data-nav="dashboard" title="Dashboard">
         <svg class="icon"><use href="#i-dashboard"/></svg>
@@ -85,6 +87,7 @@
   </nav>
 
   <div class="app-main">
+    <div class="exam-bar"><a class="exam-switch" href="#/start" aria-label="Đang ở phần IELTS. Bấm để đổi phần"><span class="exam-switch-prefix">Phần:&nbsp;</span><span class="exam-switch-name">IELTS</span><span class="exam-switch-arrow" aria-hidden="true">⇄</span></a></div>
     <main id="view" class="view" tabindex="-1"></main>
   </div>
 
