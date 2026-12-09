@@ -410,7 +410,8 @@ Quy tắc chung: số, nút, tag dùng `white-space: nowrap`; tiêu đề thẻ 
 | P1a | Màn chọn phần IELTS/PTE khi vào app + nút đổi phần (11.2, `exam.js`, route `#/start`), `pte-taxonomy.js` (11.3), nhãn `exams` + `examsOf` + hợp nhãn khi gộp (11.4), nguồn PTE trong Ghi nhanh và `sourceLabel`/`sourceExam`, usage PTE của Câu hay. Mục nav PTE mở trang tạm "PTE Practice (sắp có)". Không đổi DB/schema | Mở app → thấy 2 nút IELTS/PTE, chọn PTE vào Dashboard; tải lại trang không hỏi lại, tab mới thì hỏi; ở phần PTE ghi 2 từ, 1 lỗi, 1 câu hay bằng bàn phím → bản ghi có `exams: ["pte"]` và nguồn "PTE · DI"; ghi lại một từ đã có ở IELTS → một thẻ, `exams` có cả hai; sao lưu → khôi phục còn nguyên; test node cho `examsOf`, hợp nhãn, `sourceLabel`, `sourceExam` |
 | P1b | Tách hiển thị theo phần (11.2, 11.4): Vocab, Lỗi, Câu hay (kèm "Hiện cả mục của phần kia", "Thêm vào phần này"), Khởi động 15', bài tập từ lỗi, Hoàn thiện với Claude, số liệu Dashboard; `sessions.exam` | Ở PTE chỉ thấy 4 mục vừa ghi (cộng từ dùng chung); khởi động ở PTE chỉ hỏi mục PTE; đổi về IELTS mọi thứ như trước; Dashboard IELTS số liệu không đổi so với trước P1; 1280px và 390px; test node cho `filterByExam` và chọn mục khởi động |
 | P2 | PTE Practice (11.5), Dashboard PTE (11.6) gồm lịch học PTE (`schedule-pte`, `pte-schedule.js`), store `pte_logs` + `pte_mocks`, DB 5, schema 4, `pte-stats.js` | Ghi 3 buổi luyện (2 dạng) + 1 mock → thẻ và Dashboard đúng số; cài lịch PTE (ngày thi + T2–T6) → thấy việc hôm nay, dải 7 ngày; lịch IELTS vẫn nguyên khi đổi công tắc; máy kia nhận qua Drive trong ≤ 1 phút; file backup cũ (schema 3) khôi phục được |
-| P3 | Màn luyện PTE (11.7), `pte_writing`, `pte_speaking` | Viết 1 WE thật + nói 1 DI thật (thu âm, tự dừng khi hết 40s) → sao chép prompt sang claude.ai → dán JSON → xem 3 tab, lưu lỗi và từ → thấy trong Grammar Notebook / Vocabulary Bank với nguồn PTE; JSON sai thì báo và không lưu gì |
+| P2b | Học cùng APEUni, phần ghi và ôn (11.10): Ghi nhanh "APEUni #" + ghi liền, 3 nhóm lỗi PTE, kỹ năng và ưu tiên của từng dạng, mục tiêu từng kỹ năng, "Luyện tiếp" theo kỹ năng yếu, "Template & câu hay". Không đổi DB/schema | Ở phần PTE ghi liền 3 lỗi WFD bằng Ctrl+Enter, nguồn "PTE · WFD · APEUni #…"; lỗi chọn được nhóm "Nghe nhầm từ", ở phần IELTS không thấy nhóm này; nhập mock có Listening thấp nhất → hero gợi ý một dạng góp cho Listening; chip L/R/S/W đúng bảng; 1280px và 390px |
+| P3 | Bài viết PTE với Claude (11.10): tab PTE ở Writing & Speaking AI, `pte_writing`, `pte_speaking` (tuỳ chọn), kho bài viết, "Nghe – chép" (tuỳ chọn) | Dán 1 bài WE thật từ APEUni → sao chép prompt sang claude.ai → dán JSON → xem 3 tab, lưu lỗi, từ, template → thấy trong sổ phần PTE; viết lại cùng đề thì xem cạnh nhau; JSON sai thì báo và không lưu gì |
 
 Mỗi bước: chạy thử trên Chrome desktop + Safari iOS, rồi mới sang bước sau.
 
@@ -529,6 +530,8 @@ Nút "+ Ghi nhanh cho dạng này" trên mỗi thẻ mở Ghi nhanh với nguồ
 
 ### 11.7 Luyện Speaking/Writing PTE và chấm với Claude (P3)
 
+Đã thay bằng 11.10 (P3 thu gọn): bỏ màn luyện `#/pte/drill`, đồng hồ, thu âm trong app. Giữ phần hợp đồng JSON `pte_writing` / `pte_speaking` vì P3 vẫn dùng.
+
 #### Màn luyện (`#/pte/drill/:task`, toàn màn như 5.9)
 - Ô đề bài: người học gõ/dán (RA: đoạn văn; DI: mô tả ngắn hình hoặc đính kèm ảnh khi dán prompt vào Claude; RL/SGD: ghi chú ý chính đã nghe; RTS: tình huống; SWT: đoạn văn; WE: đề). Chỉ lưu trên máy trong `submissions`.
 - **Speaking (RA, RS, DI, RL, SGD, RTS):** đồng hồ theo 11.3: đếm ngược chuẩn bị (không thu, có "Bỏ qua chuẩn bị") → **tự bắt đầu thu** và đếm ngược thời gian trả lời → **tự dừng khi hết giờ** (khác IELTS Part 2: PTE cắt micro khi hết giờ). Dùng lại `recorder-ui.js`, `recorder.js`, store `recordings` (giới hạn 20 bản giữ nguyên) và chuyển giọng nói thành chữ.
@@ -557,6 +560,25 @@ Hai tác vụ mới: `pte_writing` (SWT, WE, SST) và `pte_speaking` (RA, RS, DI
 - Lưu kết quả: submission `analyzed`, `scores` lưu kèm; `pte_logs` của bài đó nhận `scorePct = estimate` **chỉ khi** người học bấm "Ghi điểm ước lượng" (mặc định không, để không lẫn với điểm của nền tảng).
 - Không ghi gì vào ma trận Cambridge.
 
+### 11.10 Học cùng APEUni
+
+APEUni lo phần làm bài (ngân hàng câu, đồng hồ, thu âm, chấm AI, thi thử). App là sổ tay đi kèm: ghi điểm APEUni, lỗi hay gặp theo từng dạng câu, kho bài viết và template, ôn mỗi ngày bằng Khởi động 15'. Chỉ ghi câu ngắn người học làm sai hoặc tự viết, kèm số câu APEUni; không chép hàng loạt đề hay đáp án của APEUni.
+
+**P2b (không đổi DB / schema):**
+- **Ghi nhanh ở phần PTE:** ô "Mã đề/nguồn" mặc định điền sẵn "APEUni #" (con trỏ đặt cuối), nhớ dạng câu và tiền tố của lần lưu trước theo quy tắc 3 giờ. Nút "Lưu và ghi tiếp" (phím Ctrl+Enter) giữ nguyên nguồn và dạng câu để ghi liền nhiều lỗi.
+- **Nhóm lỗi PTE** (thêm vào `ERROR_TYPES` với `exam: "pte"`; ở phần IELTS không hiện trong chọn nhóm và bộ lọc, nhưng lỗi đã có vẫn hiện đúng tên): `listening-mishear` "Nghe nhầm từ", `pronunciation-fluency` "Phát âm / Trôi chảy", `blank-collocation` "Collocation điền chỗ trống". Chính tả dùng nhóm có sẵn `punctuation-spelling` (hiện ở cả hai phần). Prompt `error_enrich` ở phần PTE gửi kèm 3 nhóm này; ở phần IELTS giữ 10 nhóm cũ. Kiểm tra JSON (`schema.js`) chấp nhận nhóm PTE.
+- **Kỹ năng của từng dạng câu:** thêm `skills` vào `pte-taxonomy.js` theo bảng: RA S · RS L,S · DI S · RL L,S · ASQ L · SGD L,S · RTS S · SWT R,W · WE W · RFIB, RMCM, ROP, RFIBD, RMCS R · SST L,W · LMCM, LMCS, LFIB, SMW L · HCS L,R · HIW L,R · WFD L,W. Ghi chú trong file: nguồn tham khảo bên thứ ba, cần đối chiếu PTE Academic Score Guide 07/2025 của Pearson. Lưới `#/pte` hiện chip L/R/S/W trên mỗi thẻ.
+- **Mục tiêu từng kỹ năng:** `target` trong `schedule-pte` áp cho tổng và cả 4 kỹ năng. Thẻ "Mock gần nhất" tô kỹ năng dưới mục tiêu.
+- **Ưu tiên:** thêm `priority: "high" | "normal"` vào taxonomy; high = RS, WFD, RA, DI, RFIB, RL, SST, HIW, LFIB, SWT, WE, SGD, RTS. "Luyện tiếp" và hàng đợi lịch PTE: nếu có mock, dạng góp cho **kỹ năng thấp nhất** của mock gần nhất lên trước (high trước normal); sau đó quy tắc P2 (chưa luyện → yếu nhất → lâu chưa luyện), trong đó "chưa luyện" xếp high trước normal. Hero ghi lý do, ví dụ "Listening thấp nhất trong lần thi thử 12/12".
+- **"Template & câu hay"** (tên hiển thị ở phần PTE; phần IELTS vẫn "Câu hay"): khi nguồn là PTE, hiện dạng câu trên thẻ; lọc theo Dạng câu đã có từ P1b. Khởi động ở phần PTE: bước câu hay ưu tiên câu ★ (template đang dùng).
+
+**P3 thu gọn: Bài viết PTE với Claude** (không có màn luyện, đồng hồ, thu âm):
+- Tab **PTE** ở Writing & Speaking AI (chỉ hiện ở phần PTE; ở phần PTE nav AI mở thẳng tab này): chọn dạng WE / SWT / SST, dán đề và bài đã làm trên APEUni, số câu APEUni (`ref`), điểm APEUni (tuỳ chọn, x/y hoặc %). Đếm từ và cảnh báo giới hạn như 11.7 (SWT một câu 5–75 từ, WE 200–300, SST 50–70). Ô viết `spellcheck=false`.
+- Claude `pte_writing` theo hợp đồng 11.7; `templateTips` lưu được vào "Template & câu hay". Lỗi và từ lưu vào sổ phần PTE với nguồn `{exam:"pte", task, ref}`. Mỗi bài tạo một `pte_logs` (items 1, điểm APEUni nếu có) trỏ `submissionId`.
+- **Kho bài viết:** danh sách bài PTE theo dạng và đề (đề trùng sau khi bỏ hoa/thường, khoảng trắng), mỗi lần có ngày, điểm APEUni, số lỗi; mở hai lần của cùng một đề thì xem cạnh nhau.
+- **Speaking (tuỳ chọn):** dán phần chữ APEUni nhận dạng được cho DI, RL, SGD, RTS; Claude `pte_speaking` chỉ xét nội dung, template, ngữ pháp, từ vựng; không chấm phát âm và màn ghi rõ điều đó.
+- **Khởi động "Nghe – chép" (tuỳ chọn):** ở phần PTE, nếu có lỗi nhóm "Nghe nhầm từ" hoặc "Punctuation & Spelling" nguồn WFD/RS, khởi động thêm một bước: máy đọc câu đúng bằng giọng đọc của trình duyệt (`components/speech.js`), người học gõ lại, so từng từ như WFD; không có giọng đọc thì bỏ bước này.
+
 ### 11.8 Lộ trình PTE (thêm vào mục 10)
 
 | Bước | Nội dung | Xong khi |
@@ -564,7 +586,8 @@ Hai tác vụ mới: `pte_writing` (SWT, WE, SST) và `pte_speaking` (RA, RS, DI
 | P1a | Màn chọn phần IELTS/PTE khi vào app + nút đổi phần (11.2, `exam.js`, route `#/start`), `pte-taxonomy.js` (11.3), nhãn `exams` + `examsOf` + hợp nhãn khi gộp (11.4), nguồn PTE trong Ghi nhanh và `sourceLabel`/`sourceExam`, usage PTE của Câu hay. Mục nav PTE mở trang tạm "PTE Practice (sắp có)". Không đổi DB/schema | Mở app → thấy 2 nút IELTS/PTE, chọn PTE vào Dashboard; tải lại trang không hỏi lại, tab mới thì hỏi; ở phần PTE ghi 2 từ, 1 lỗi, 1 câu hay bằng bàn phím → bản ghi có `exams: ["pte"]` và nguồn "PTE · DI"; ghi lại một từ đã có ở IELTS → một thẻ, `exams` có cả hai; sao lưu → khôi phục còn nguyên; test node cho `examsOf`, hợp nhãn, `sourceLabel`, `sourceExam` |
 | P1b | Tách hiển thị theo phần (11.2, 11.4): Vocab, Lỗi, Câu hay (kèm "Hiện cả mục của phần kia", "Thêm vào phần này"), Khởi động 15', bài tập từ lỗi, Hoàn thiện với Claude, số liệu Dashboard; `sessions.exam` | Ở PTE chỉ thấy 4 mục vừa ghi (cộng từ dùng chung); khởi động ở PTE chỉ hỏi mục PTE; đổi về IELTS mọi thứ như trước; Dashboard IELTS số liệu không đổi so với trước P1; 1280px và 390px; test node cho `filterByExam` và chọn mục khởi động |
 | P2 | PTE Practice (11.5), Dashboard PTE (11.6) gồm lịch học PTE (`schedule-pte`, `pte-schedule.js`), store `pte_logs` + `pte_mocks`, DB 5, schema 4, `pte-stats.js` | Ghi 3 buổi luyện (2 dạng) + 1 mock → thẻ và Dashboard đúng số; cài lịch PTE (ngày thi + T2–T6) → thấy việc hôm nay, dải 7 ngày; lịch IELTS vẫn nguyên khi đổi công tắc; máy kia nhận qua Drive trong ≤ 1 phút; file backup cũ (schema 3) khôi phục được |
-| P3 | Màn luyện PTE (11.7), `pte_writing`, `pte_speaking` | Viết 1 WE thật + nói 1 DI thật (thu âm, tự dừng khi hết 40s) → sao chép prompt sang claude.ai → dán JSON → xem 3 tab, lưu lỗi và từ → thấy trong Grammar Notebook / Vocabulary Bank với nguồn PTE; JSON sai thì báo và không lưu gì |
+| P2b | Học cùng APEUni, phần ghi và ôn (11.10): Ghi nhanh "APEUni #" + ghi liền, 3 nhóm lỗi PTE, kỹ năng và ưu tiên của từng dạng, mục tiêu từng kỹ năng, "Luyện tiếp" theo kỹ năng yếu, "Template & câu hay". Không đổi DB/schema | Ở phần PTE ghi liền 3 lỗi WFD bằng Ctrl+Enter, nguồn "PTE · WFD · APEUni #…"; lỗi chọn được nhóm "Nghe nhầm từ", ở phần IELTS không thấy nhóm này; nhập mock có Listening thấp nhất → hero gợi ý một dạng góp cho Listening; chip L/R/S/W đúng bảng; 1280px và 390px |
+| P3 | Bài viết PTE với Claude (11.10): tab PTE ở Writing & Speaking AI, `pte_writing`, `pte_speaking` (tuỳ chọn), kho bài viết, "Nghe – chép" (tuỳ chọn) | Dán 1 bài WE thật từ APEUni → sao chép prompt sang claude.ai → dán JSON → xem 3 tab, lưu lỗi, từ, template → thấy trong sổ phần PTE; viết lại cùng đề thì xem cạnh nhau; JSON sai thì báo và không lưu gì |
 
 Mỗi bước một commit, chạy thử Chrome desktop + Safari iOS như các bước trước.
 
