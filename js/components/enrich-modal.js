@@ -7,7 +7,8 @@ import { createCopyPaste } from "./copy-paste.js";
 import { showToast } from "./toast.js";
 import { startTask } from "../ai/index.js";
 import { AiFormatError, POS_VALUES } from "../ai/schema.js";
-import { ERROR_TYPES, SENTENCE_FUNCTIONS, sentenceFunctionLabel } from "../services/taxonomy.js";
+import { errorTypesWith, SENTENCE_FUNCTIONS, sentenceFunctionLabel } from "../services/taxonomy.js";
+import { getExam } from "../services/exam.js";
 import { loadEnrichBatch, rowsFor, saveRows } from "../services/enrich-ops.js";
 import { findVocabConflict, findErrorConflict, validateVocabValues, validateErrorValues } from "../services/enrich.js";
 import { validateSentenceValues } from "../services/sentences.js";
@@ -213,7 +214,7 @@ function buildDialog(kind, data, session) {
     } else {
       fields = [
         h("div", { class: "enrich-grid" },
-          field("Nhóm lỗi", select("type", "Nhóm lỗi", ERROR_TYPES.map((t) => [t.slug, t.label]))),
+          field("Nhóm lỗi", select("type", "Nhóm lỗi", errorTypesWith(getExam(), values.type).map((t) => [t.slug, t.label]))),
           field("Signature", text("signature", "Signature", { list: "enrich-sigs" }))),
         field("Câu sửa (sửa tối thiểu)", text("corrected", "Câu sửa", { area: true }),
           have(row.have.corrected && row.have.corrected !== values.corrected ? row.have.corrected : "")),

@@ -10,7 +10,8 @@ import { loadWarmupData, reviewVocab, reviewError, reviewSentence, saveSession, 
 import { pickSentences, suggestTopic, topicSuggestions } from "../services/sentences.js";
 import { loadPracticeData } from "../services/practice-store.js";
 import { nextTest } from "../services/next-test.js";
-import { errorTypeLabel } from "../services/taxonomy.js";
+import { errorTypeLabel, sentenceSectionName } from "../services/taxonomy.js";
+import { getExam } from "../services/exam.js";
 import { renderVocabQuestion, renderErrorQuestion, renderSentenceQuestion, renderMessage, renderSummary } from "./warmup-render.js";
 
 const state = {};
@@ -53,7 +54,7 @@ function buildHeader() {
 
   const header = h("header", { class: "wu-header" },
     h("a", { class: "btn btn-text wu-exit", href: "#/" }, icon("i-arrow-left"), h("span", {}, "Thoát")),
-    h("ol", { class: "wu-steps", "aria-label": "Các bước" }, stepEl(1, "1. Từ vựng", "10'"), stepEl(2, "2. Ngữ pháp", "5'"), hasStep3() ? stepEl(3, "3. Câu hay", "3'") : null),
+    h("ol", { class: "wu-steps", "aria-label": "Các bước" }, stepEl(1, "1. Từ vựng", "10'"), stepEl(2, "2. Ngữ pháp", "5'"), hasStep3() ? stepEl(3, `3. ${sentenceSectionName(getExam())}`, "3'") : null),
     inQuestion() ? h("div", { class: "wu-meta" }, h("span", { class: "wu-clock-wrap" }, icon("i-timer"), clock), progress, skip) : h("div", { class: "wu-meta" }));
   state.headerHost.replaceChildren(header);
   updateHeader();

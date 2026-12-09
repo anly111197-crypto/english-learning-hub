@@ -2,10 +2,10 @@
 // settings and the practice logs every time it is shown and never stored day by day, so two devices cannot disagree about it.
 //   - Today's session comes from the logs BEFORE today, so it stays put all day long while the items are ticked off.
 //   - A session that was missed does not pile up: what was not practised is simply still first in line tomorrow.
-import { PTE_CODES } from "./pte-taxonomy.js";
+import { PTE_CODES, pteTask } from "./pte-taxonomy.js";
 import { addDays } from "./leitner.js";
 import { WARMUP_MINUTES, MIN_SESSION_MINUTES, MAX_SESSION_MINUTES, WEEKDAY_LABELS, isIsoDate, isoWeekday, mondayOf } from "./schedule.js";
-import { allTaskStats, weakestTask, practicedCount, TARGET_MIN, TARGET_MAX } from "./pte-stats.js";
+import { allTaskStats, weakestTask, practicedCount, sortedMocks, lowestSkill, TARGET_MIN, TARGET_MAX } from "./pte-stats.js";
 
 export const PTE_SCHEDULE_KEY = "schedule-pte";
 export const PTE_DEFAULT_TARGET = 65;
@@ -61,11 +61,25 @@ export function validatePteSettings(input, today) {
 
 // ---- What to practise next ----
 
+// "high" priority types before "normal" ones, otherwise the order stays as it was.
+const highFirst = (rows) => [...rows].sort((a, b) => Number(pteTask(b.task).priority === "high") - Number(pteTask(a.task).priority === "high"));
+
 // The 22 types in the order to practise them, from the logs before today:
-//   1. never practised (in the order of the list), 2. the weakest type (lowest recent average, needs 2 scored logs),
-//   3. the others, the one practised longest ago first.
-// Returns [{ task, reason: "never" | "weakest" | "oldest", lastDate, avgPct }].
-export function priorityQueue(logs) {
+//   0. (when there is a mock test) the types that count for the LOWEST skill of the latest mock, "high" priority first,
+//   1. never practised ("high" priority first, then the order of the list), 2. the weakest type (lowest recent average, needs
+//   2 scored logs), 3. the others, the one practised longest ago first.
+// Returns [{ task, reason: "skill" | "never" | "weakest" | "oldest", lastDate, avgPct, skill?, mockDate? }].
+export function priorityQueue(logs, mocks = []) {
+  const base = logQueue(logs);
+  const latest = sortedMocks(mocks)[0];
+  const low = latest ? lowestSkill(latest) : null;
+  if (!low) return base;
+  const counts = (row) => pteTask(row.task).skills.includes(low.skill);
+  const group = highFirst(base.filter(counts)).map((row) => ({ ...row, reason: "skill", skill: low.skill, mockDate: latest.date }));
+  return [...group, ...base.filter((row) => !counts(row))];
+}
+
+function logQueue(logs) {
   const stats = allTaskStats(logs);
   const order = (code) => PTE_CODES.indexOf(code);
   const never = PTE_CODES.filter((c) => stats.get(c).count === 0);
@@ -73,7 +87,7 @@ export function priorityQueue(logs) {
   const rest = PTE_CODES.filter((c) => stats.get(c).count > 0 && c !== weakest)
     .sort((a, b) => String(stats.get(a).lastDate).localeCompare(String(stats.get(b).lastDate)) || order(a) - order(b));
   const row = (task, reason) => ({ task, reason, lastDate: stats.get(task).lastDate, avgPct: stats.get(task).avgPct });
-  return [...never.map((c) => row(c, "never")), ...(weakest ? [row(weakest, "weakest")] : []), ...rest.map((c) => row(c, "oldest"))];
+  return [...highFirst(never.map((c) => row(c, "never"))), ...(weakest ? [row(weakest, "weakest")] : []), ...rest.map((c) => row(c, "oldest"))];
 }
 
 // One session from position `at` of the (cycling) queue: tasks follow each other until the minutes are used up. A session always
@@ -107,7 +121,7 @@ export function buildPteSchedule({ settings: rawSettings, logs = [], mocks = [],
   const last = settings.examDate ? addDays(settings.examDate, -1) : null; // the exam day itself is not a study day
   const inRange = (iso) => iso >= today && (last === null || iso <= last);
 
-  const queue = priorityQueue(liveLogs.filter((l) => dayOf(l) < today));
+  const queue = priorityQueue(liveLogs.filter((l) => dayOf(l) < today), liveMocks);
 
   // Sessions of the study days from today until the end of this week, and one more to find "the next one".
   const monday = mondayOf(today);

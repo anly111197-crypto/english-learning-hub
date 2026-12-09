@@ -191,10 +191,10 @@ export function computeDashboard(raw = {}) {
 // mock: the latest mock test against the target. practiced: x of 22 types and the sessions (days) practised this week.
 export function ptePart({ logs = [], mocks = [], settings, today = isoDate() }) {
   const s = normalizePteSettings(settings);
-  const first = priorityQueue(logs)[0] ?? null;
+  const first = priorityQueue(logs, mocks)[0] ?? null;
   return {
     target: s.target, examDate: s.examDate,
-    hero: first ? { task: first.task, label: pteTaskLabel(first.task), reason: first.reason, lastDate: first.lastDate, avgPct: first.avgPct } : null,
+    hero: first ? { task: first.task, label: pteTaskLabel(first.task), reason: first.reason, lastDate: first.lastDate, avgPct: first.avgPct, skill: first.skill ?? null, mockDate: first.mockDate ?? null } : null,
     mock: mockSummary(mocks, s.target),
     practiced: { done: practicedCount(logs), total: TOTAL_TASKS, weekSessions: sessionsThisWeek(logs, today) },
     hasLogs: logs.length > 0,

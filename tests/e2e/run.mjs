@@ -4002,7 +4002,7 @@ try {
     // ---- PTE Dashboard before any schedule ----
     await goPart("pte", "#/");
     await waitFor(`document.querySelector('[data-role=pte-next]')`, 8000);
-    ok("PTE Dashboard hero: 'Luyện tiếp: Read Aloud' (first type never practised) and why", (await text("[data-role=pte-next]")) === "Luyện tiếp: Read Aloud" && (await text(".hero-reason")) === "Chưa luyện bao giờ" && (await text("[data-role=due-chip]")) === "Đến hạn ôn: 0 từ · 0 lỗi" && (await text(".hero .btn-hero")).includes("Bắt đầu buổi luyện (khởi động 15 phút)"), await text(".hero"));
+    ok("PTE Dashboard hero (step P2b): the latest mock (17/11: L 70, R 60, S 80, W 55) has Writing lowest, so 'Luyện tiếp: Summarize Written Text' (a 'high' priority type that counts for Writing) and why", (await text("[data-role=pte-next]")) === "Luyện tiếp: Summarize Written Text" && (await text(".hero-reason")) === "Writing thấp nhất trong lần thi thử 17/11" && (await text("[data-role=due-chip]")) === "Đến hạn ôn: 0 từ · 0 lỗi" && (await text(".hero .btn-hero")).includes("Bắt đầu buổi luyện (khởi động 15 phút)"), await text(".hero"));
     const pteCards = squash(await text(".stat-grid"));
     ok("4 cards: Mock gần nhất 66 (target 65 reached), Đã luyện 2/22 dạng · 1 buổi tuần này, Từ vựng 0, Lỗi 0", (await count(".stat-card")) === 4 && /MOCK GẦN NHẤT 66 Overall L 70 R 60 S 80 W 55/i.test(pteCards) && (await text("[data-role=pte-target]")) === "Mục tiêu 65 · Đã đạt mục tiêu" && /ĐÃ LUYỆN 2\/22 dạng/i.test(pteCards) && (await text("[data-role=pte-week]")) === "1 buổi tuần này" && /TỪ VỰNG ĐÃ LƯU 0 từ/i.test(pteCards), pteCards);
     ok("no Cambridge hero, progress or band on the PTE Dashboard; the schedule is the PTE one and invites to set it up", !/cam\b|\bband\b|tiến độ cam/i.test(squash(await text(".dashboard-body"))) && (await text(".sched .section-title")) === "Lịch học PTE" && (await count("[data-role=sched-invite]")) === 1);
@@ -4032,16 +4032,16 @@ try {
     const pteRecord = (await dbRaw("settings")).find((s) => s.key === "schedule-pte");
     ok("saved in settings key 'schedule-pte' (target 70, exam 27/11, Mon-Fri, 60 minutes); the IELTS record 'schedule' is untouched", pteRecord && pteRecord.target === 70 && pteRecord.examDate === "2026-11-27" && pteRecord.days.join() === "1,2,3,4,5" && pteRecord.minutes === 60 && JSON.stringify((await dbRaw("settings")).find((s) => s.key === "schedule")) === JSON.stringify(ieltsRecord) && (await toastText()) === "Đã lưu lịch PTE.", JSON.stringify(pteRecord));
     await waitFor(`document.querySelector('[data-role=sched-today]')`, 6000);
-    ok("Hôm nay · T3 17/11: Khởi động 15' + Read Aloud, Repeat Sentence, Describe Image (15' each, 60 minutes); plan from the logs BEFORE today, so Describe Image is already ticked but the plan did not move", (await text("[data-role=sched-today]")).includes("Hôm nay · T3 17/11") && (await text("[data-role=sched-warmup]")).includes("Khởi động 15'") && (await ev(`[...document.querySelectorAll('.sched-today .sched-item:not(.sched-warm)')].map((i) => i.dataset.task + ':' + i.dataset.done).join()`)) === "RA:false,RS:false,DI:true" && (await text("[data-role=sched-note]")).includes("Khoảng 60 phút"), squash(await text("[data-role=sched-today]")));
-    ok("the start button opens the first open type", (await ev(`document.querySelector('[data-role=sched-start]').getAttribute('href')`)) === "#/pte?task=RA");
+    ok("Hôm nay · T3 17/11: Khởi động 15' + Summarize Written Text (15') and Write Essay (20') for the lowest skill (Writing); plan from the logs BEFORE today, so Write Essay is already ticked (logged today) but the plan did not move", (await text("[data-role=sched-today]")).includes("Hôm nay · T3 17/11") && (await text("[data-role=sched-warmup]")).includes("Khởi động 15'") && (await ev(`[...document.querySelectorAll('.sched-today .sched-item:not(.sched-warm)')].map((i) => i.dataset.task + ':' + i.dataset.done).join()`)) === "SWT:false,WE:true" && (await text("[data-role=sched-note]")).includes("Khoảng 50 phút"), squash(await text("[data-role=sched-today]")));
+    ok("the start button opens the first open type", (await ev(`document.querySelector('[data-role=sched-start]').getAttribute('href')`)) === "#/pte?task=SWT");
     const strip = async (date) => squash(await text(`.sched-day[data-date='${date}']`));
-    ok("the 7 days: Mon (a mock was written down: ✓, 'Thi thử'), Tue today, Wed RL ASQ SGD, Thu RTS SWT (Write Essay 20' does not fit), Fri WE RFIB, weekend off", (await ev(`document.querySelector(".sched-day[data-date='2026-11-16']").dataset.state`)) === "done" && (await strip("2026-11-16")).includes("Thi thử") && (await ev(`document.querySelector(".sched-day[data-date='2026-11-17']").dataset.state`)) === "today" && (await strip("2026-11-18")).includes("RL · ASQ · SGD") && (await strip("2026-11-19")).includes("RTS · SWT") && !(await strip("2026-11-19")).includes("WE") && (await strip("2026-11-20")).includes("WE · RFIB") && (await ev(`[...document.querySelectorAll('.sched-day')].map((d) => d.dataset.state).join()`)) === "done,today,planned,planned,planned,off,off", await ev(`[...document.querySelectorAll('.sched-day')].map((d) => d.dataset.state).join()`));
+    ok("the 7 days: Mon (a mock was written down: ✓, 'Thi thử'), Tue today, then down the queue: Wed SST WFD RA, Thu RS DI RL, Fri SGD RTS RFIB, weekend off", (await ev(`document.querySelector(".sched-day[data-date='2026-11-16']").dataset.state`)) === "done" && (await strip("2026-11-16")).includes("Thi thử") && (await ev(`document.querySelector(".sched-day[data-date='2026-11-17']").dataset.state`)) === "today" && (await strip("2026-11-18")).includes("SST · WFD · RA") && (await strip("2026-11-19")).includes("RS · DI · RL") && (await strip("2026-11-20")).includes("SGD · RTS · RFIB") && (await ev(`[...document.querySelectorAll('.sched-day')].map((d) => d.dataset.state).join()`)) === "done,today,planned,planned,planned,off,off", await ev(`[...document.querySelectorAll('.sched-day')].map((d) => d.dataset.state).join()`));
     ok("progress line: 'Đã luyện 2/22 dạng · còn 8 buổi đến ngày thi (27/11/2026)'", squash(await text("[data-role=sched-progress]")) === "Đã luyện 2/22 dạng · còn 8 buổi đến ngày thi (27/11/2026)", squash(await text("[data-role=sched-progress]")));
     ok("the hero and the cards use the new target: 'Mục tiêu 70 · còn thiếu 4'", (await text("[data-role=pte-target]")) === "Mục tiêu 70 · còn thiếu 4", await text("[data-role=pte-target]"));
     if (mobile) ok("390px: the schedule has no horizontal overflow and the start button is at least 44px high", await noOverflow() && await ev(`document.querySelector('[data-role=sched-start]').getBoundingClientRect().height >= 44`));
     await shot(`${tag}-pte-schedule.png`);
     await realClick("[data-role=sched-start]");
-    ok("'Bắt đầu' opens the card of that type on #/pte (highlighted)", await waitFor(`location.hash === '#/pte?task=RA' && document.querySelector('.pte-card[data-task=RA][data-focus=true]')`, 6000));
+    ok("'Bắt đầu' opens the card of that type on #/pte (highlighted)", await waitFor(`location.hash === '#/pte?task=SWT' && document.querySelector('.pte-card[data-task=SWT][data-focus=true]')`, 6000));
 
     await goPart("pte", "#/");
     await waitFor(`document.querySelector('[data-role=sched-progress]')`, 8000);
@@ -4067,6 +4067,135 @@ try {
     ok("#/pte belongs to the PTE part: opening it from IELTS switches the part (with a message)", (await ev(`localStorage.getItem('elh.exam')`)) === "pte" && (await toastText()).includes("Đã chuyển sang phần PTE"));
     await goPart("ielts", "#/");
 
+    // =====================================================================================================
+    // Step P2b: the notebook beside APEUni (spec 11.10): skills on the grid, the weakest skill of the latest mock, three PTE error
+    // groups, "APEUni #" and "Lưu và ghi tiếp" (Ctrl+Enter), "Template & câu hay".
+    // =====================================================================================================
+    const setSelect = (sel, value) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event('change', { bubbles: true })); return e.value; })()`);
+    const alt = (n) => keyEv(String(n), { code: `Digit${n}`, vk: 48 + n, modifiers: 1 });
+    const ctrlEnter = () => keyEv("Enter", { code: "Enter", vk: 13, text: "\r", modifiers: 2 });
+    const pressChar = (c) => keyEv(c, { code: "Key" + c.toUpperCase(), vk: c.toUpperCase().charCodeAt(0), text: c });
+    const SKILLS_TABLE = { RA: "S", RS: "LS", DI: "S", RL: "LS", ASQ: "L", SGD: "LS", RTS: "S", SWT: "RW", WE: "W", RFIB: "R", RMCM: "R", ROP: "R", RFIBD: "R", RMCS: "R", SST: "LW", LMCM: "L", LFIB: "L", HCS: "LR", LMCS: "L", SMW: "L", HIW: "LR", WFD: "LW" };
+
+    // ---- The skills of every type are on the grid, exactly as in the table ----
+    await goPart("pte", "#/pte");
+    await waitFor(`document.querySelectorAll('.pte-card').length === 22`, 8000);
+    const chips = await ev(`Object.fromEntries([...document.querySelectorAll('.pte-card')].map((c) => [c.dataset.task, [...c.querySelectorAll('.pte-skill')].map((s) => s.dataset.skill).join('')]))`);
+    ok("every card shows its skills (L R S W) as in the table of spec 11.10 (22 types)", JSON.stringify(chips) === JSON.stringify(SKILLS_TABLE), JSON.stringify(chips));
+    ok("the chips are readable (not hidden), and the page does not scroll sideways", (await ev(`[...document.querySelectorAll('.pte-skill')].every((s) => { const r = s.getBoundingClientRect(); return r.width > 0 && r.height > 0; })`)) && await noOverflow());
+    await shot(`${tag}-pte-skills.png`);
+
+    // ---- The mock card marks the skills under the target (70) ----
+    await goPart("pte", "#/");
+    await waitFor(`document.querySelector('[data-role=pte-skill-scores]')`, 8000);
+    ok("'Mock gần nhất' marks the skills under the target 70: Reading 60 and Writing 55 (Listening 70 is not under it)", (await ev(`[...document.querySelectorAll('[data-role=pte-skill-scores] [data-low=true]')].map((s) => s.dataset.skill).join()`)) === "R,W", await ev(`[...document.querySelectorAll('[data-role=pte-skill-scores] span')].map((s) => s.dataset.skill + ':' + s.dataset.low).join()`));
+
+    // ---- A mock with Listening lowest: the hero turns to Listening ----
+    await goPart("pte", "#/pte");
+    await waitFor(`document.querySelector('[data-role=pte-mock-new]')`, 8000);
+    await realClick("[data-role=pte-mock-new]");
+    await modalOpen();
+    for (const [f, v] of [["overall", "60"], ["L", "50"], ["R", "70"], ["S", "70"], ["W", "70"]]) await typeInto(`#pm-${f}`, v);
+    await press("Enter");
+    await modalGone();
+    await sleep(500);
+    await goPart("pte", "#/");
+    await waitFor(`document.querySelector('[data-role=pte-next]')`, 8000);
+    ok("the newest mock has Listening lowest (50): 'Luyện tiếp: Repeat Sentence' (the first 'high' type that counts for Listening) and 'Listening thấp nhất trong lần thi thử 17/11'", (await text("[data-role=pte-next]")) === "Luyện tiếp: Repeat Sentence" && (await text(".hero-reason")) === "Listening thấp nhất trong lần thi thử 17/11", `${await text("[data-role=pte-next]")} / ${await text(".hero-reason")}`);
+    ok("the mock card now marks Listening only (50 < 70)", (await ev(`[...document.querySelectorAll('[data-role=pte-skill-scores] [data-low=true]')].map((s) => s.dataset.skill).join()`)) === "L");
+    if (mobile) ok("390px: the PTE Dashboard does not scroll sideways", await noOverflow());
+    await shot(`${tag}-pte-hero-skill.png`);
+
+    // ---- Ghi nhanh in PTE: "APEUni #", the caret at the end, "Lưu và ghi tiếp" with Ctrl+Enter ----
+    await goPart("pte", "#/errors");
+    await waitFor(`document.querySelector('.errors')`, 8000);
+    await pressChar("n");
+    await modalOpen();
+    await alt(2);
+    await sleep(200);
+    ok("the PTE capture form: the reference box already holds 'APEUni #', and the footer has 'Lưu và ghi tiếp'", (await ev(`document.getElementById('qc-ref').value`)) === "APEUni #" && (await text("[data-role=save-next]")) === "Lưu và ghi tiếp");
+    ok("the group list of the error tab has the 3 PTE groups (13 + 'Chưa rõ')", (await count("#qc-type option")) === 14 && (await ev(`[...document.querySelectorAll('#qc-type option')].map((o) => o.value).filter((v) => ['listening-mishear','pronunciation-fluency','blank-collocation'].includes(v)).join()`)) === "listening-mishear,pronunciation-fluency,blank-collocation" && (await ev(`document.querySelector('#qc-type option[value=listening-mishear]').textContent`)) === "Nghe nhầm từ");
+    if (mobile) ok("390px: the footer buttons (Hủy, Lưu và ghi tiếp, Lưu) fit the screen", await noOverflow() && await ev(`(() => { const r = document.querySelector('dialog.modal').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && [...document.querySelectorAll('dialog.modal .modal-actions button')].every((b) => b.getBoundingClientRect().right <= innerWidth); })()`));
+    await shot(`${tag}-pte-capture-next.png`);
+    await setSelect("#qc-task", "WFD");
+    await setSelect("#qc-type", "listening-mishear");
+    await ev(`document.getElementById('qc-task').focus()`);
+    await press("Tab");
+    ok("Tab into the reference box puts the caret at the END (not the whole text selected)", await waitFor(`(() => { const e = document.getElementById('qc-ref'); return document.activeElement === e && e.selectionStart === e.value.length && e.selectionEnd === e.value.length; })()`, 2000));
+    await typeText("1234");
+    ok("the number is typed straight after 'APEUni #'", (await ev(`document.getElementById('qc-ref').value`)) === "APEUni #1234");
+    await ev(`document.getElementById('qc-wrong').focus()`);
+    await typeText("They bought a new heard of cattle.");
+    await ctrlEnter();
+    await sleep(600);
+    let errs = (await dbLive("errors")).filter((e) => e.type === "listening-mishear");
+    ok("Ctrl+Enter saved the first error and the form stayed open: the typed text is cleared, the focus is back on the first field", errs.length === 1 && (await modalOpenNow()) && (await ev(`document.getElementById('qc-wrong').value`)) === "" && (await ev(`document.activeElement.id`)) === "qc-wrong", `${errs.length}`);
+    async function modalOpenNow() { return ev(`!!document.querySelector('dialog.modal[open]')`); }
+    ok("the question type, the reference and the group are kept for the next one (WFD, 'APEUni #1234', Nghe nhầm từ)", (await ev(`document.getElementById('qc-task').value`)) === "WFD" && (await ev(`document.getElementById('qc-ref').value`)) === "APEUni #1234" && (await ev(`document.getElementById('qc-type').value`)) === "listening-mishear");
+    ok("the toast says it was saved", (await toastText()).startsWith("Đã lưu"), await toastText());
+    await typeText("The weather were terrible last week.");
+    await ctrlEnter();
+    await sleep(600);
+    await typeText("Their is a problem with the plan.");
+    await press("Enter"); // a plain Enter saves and closes, as always
+    await modalGone();
+    await sleep(600);
+    errs = (await dbLive("errors")).filter((e) => e.type === "listening-mishear");
+    ok("three errors written in a row, all of the group 'Nghe nhầm từ', labelled for the PTE part", errs.length === 3 && errs.every((e) => JSON.stringify(e.exams) === '["pte"]' && e.original.length > 10), errs.map((e) => e.original).join(" | "));
+    const occ3 = (await dbLive("occurrences")).filter((o) => o.itemType === "error" && errs.some((e) => e.id === o.itemId));
+    ok("each has its source { exam: 'pte', task: 'WFD', ref: 'APEUni #1234' }, shown as 'PTE · WFD'", occ3.length === 3 && occ3.every((o) => JSON.stringify(o.source) === '{"exam":"pte","task":"WFD","ref":"APEUni #1234"}'));
+    await pressChar("n");
+    await modalOpen();
+    ok("reopened within 3 hours: the question type is remembered and the reference starts again with the prefix 'APEUni #' (the number belongs to the question)", (await ev(`document.getElementById('qc-task').value`)) === "WFD" && (await ev(`document.getElementById('qc-ref').value`)) === "APEUni #");
+    await press("Escape");
+    await modalGone();
+
+    // ---- Grammar Notebook in PTE shows the group; the filter has it; Hoàn thiện với Claude accepts it ----
+    await go(BASE + "#/errors", W, H);
+    await waitFor(`document.querySelectorAll('.error-card').length >= 3`, 8000);
+    ok("PTE Grammar Notebook: the cards say 'Nghe nhầm từ' and the filter has the three PTE groups", (await ev(`[...document.querySelectorAll('.error-card .chip-type')].filter((c) => c.textContent === 'Nghe nhầm từ').length`)) === 3 && (await ev(`[...document.querySelectorAll('.error-filters .chip-btn')].map((b) => b.textContent).filter((t) => ['Nghe nhầm từ', 'Phát âm / Trôi chảy', 'Collocation điền chỗ trống'].some((g) => t.startsWith(g))).join('|')`)) === "Nghe nhầm từ 3|Phát âm / Trôi chảy 0|Collocation điền chỗ trống 0");
+    await ev(`navigator.clipboard.writeText = (t) => { window.__clip = t; return Promise.resolve(); }`);
+    await realClick("[data-role=enrich-open]");
+    await modalOpen();
+    await realClick("[data-role=enrich-copy]");
+    const prompt = (await ev(`window.__clip ?? ''`)) || (await ev(`document.querySelector('[data-role=enrich-fallback]').value`));
+    const typeLine = prompt.split("\n").find((l) => l.startsWith('- "type": one of')) ?? "";
+    ok("the prompt of the PTE part offers the 13 groups, the three PTE ones included", typeLine.split(",").length === 13 && ["listening-mishear", "pronunciation-fluency", "blank-collocation"].every((g) => typeLine.includes(g)), typeLine);
+    const sentIds = errs.map((e) => e.id);
+    const answer = JSON.stringify({ schemaVersion: 1, task: "error_enrich", items: sentIds.map((id, i) => ({ id, type: "listening-mishear", signature: `listening-mishear:homophone-${i}`, corrected: "ok sentence.", explanationVi: "Nghe nhầm từ đồng âm.", correctExample: "A heard of cows." })) });
+    await setValue("[data-role=enrich-input]", answer);
+    await realClick("[data-role=enrich-read]");
+    ok("Claude's answer with a PTE group is accepted (no format error): the review lists the 3 errors", await waitFor(`document.querySelectorAll('.enrich-row').length >= 3`, 4000) && (await ev(`[...document.querySelectorAll('.enrich-row [data-f=type]')].every((s) => s.value === 'listening-mishear')`)));
+    await realClick("[data-role=enrich-save]");
+    await modalGone();
+    await sleep(600);
+    ok("saved: the three errors are completed and keep their group", (await dbLive("errors")).filter((e) => e.type === "listening-mishear" && e.enriched === true).length === 3);
+
+    // ---- The PTE groups are not offered in the IELTS part, but the name shows wherever the error is ----
+    await goPart("ielts", "#/errors");
+    await waitFor(`document.querySelector('.errors')`, 8000);
+    ok("IELTS Grammar Notebook: no filter for the PTE groups (the 10 groups only), and the PTE-only errors are not listed", (await ev(`[...document.querySelectorAll('.error-filters .chip-btn')].filter((b) => /Nghe nhầm|Phát âm|Collocation điền/.test(b.textContent)).length`)) === 0 && (await count(".error-card")) === 0);
+    await realClick(".exam-toggle");
+    await sleep(300);
+    ok("with 'Hiện cả mục của phần kia' they appear tagged PTE, still named 'Nghe nhầm từ' (the label survives outside the part), and still without a filter chip", (await ev(`[...document.querySelectorAll('.error-card .chip-type')].filter((c) => c.textContent === 'Nghe nhầm từ').length`)) === 3 && (await ev(`[...document.querySelectorAll('.error-filters .chip-btn')].filter((b) => /Nghe nhầm/.test(b.textContent)).length`)) === 0);
+    await pressChar("n");
+    await modalOpen();
+    await alt(2);
+    await sleep(200);
+    ok("IELTS capture form: the 10 groups only (11 options with 'Chưa rõ'), no 'Lưu và ghi tiếp', no 'APEUni #'", (await count("#qc-type option")) === 11 && (await ev(`[...document.querySelectorAll('#qc-type option')].every((o) => !['listening-mishear','pronunciation-fluency','blank-collocation'].includes(o.value))`)) && (await count("[data-role=save-next]")) === 0 && (await count("#qc-task")) === 0);
+    await press("Escape");
+    await modalGone();
+
+    // ---- "Template & câu hay" in PTE, "Câu hay" in IELTS ----
+    await goPart("ielts", "#/vocab/sentences");
+    await waitFor(`document.querySelector('.vocab-tabs')`, 8000);
+    ok("IELTS: the tab and the page are 'Câu hay'", (await text(".vocab-tab[data-tab=sentences]")) === "Câu hay" && (await text(".sentences .page-title")).startsWith("Câu hay") && (await ev(`document.title`)).startsWith("Câu hay"));
+    await goPart("pte", "#/vocab/sentences");
+    await waitFor(`document.querySelector('.vocab-tabs')`, 8000);
+    ok("PTE: the tab, the page title and the browser title are 'Template & câu hay'", (await text(".vocab-tab[data-tab=sentences]")) === "Template & câu hay" && (await text(".sentences .page-title")).startsWith("Template & câu hay") && (await ev(`document.title`)).startsWith("Template & câu hay"));
+    if (mobile) ok("390px: the tab strip fits the screen", await noOverflow());
+    await shot(`${tag}-pte-template.png`);
+
     // ---- Backup format 4 ----
     const rt = await ev(`(async () => {
       const { buildBackup, importData } = await import('./js/services/backup.js');
@@ -4082,7 +4211,7 @@ try {
       const after = await pick();
       return { schema: b.schemaVersion, stores: Object.keys(b.data).length, logs: b.data.pte_logs.length, mocks: b.data.pte_mocks.length, tomb: b.data.pte_logs.filter((x) => x.deleted).length, setKeys: b.data.settings.map((s) => s.key).sort().join(), wiped, same: before === after, inPayload: payload.data.pte_logs.length === b.data.pte_logs.length && payload.schemaVersion === 4 };
     })()`);
-    ok("backup: schema 4, 13 stores; the 4 logs (one deleted, a tombstone) and 3 mocks (one deleted) and both schedule records are in the file", rt.schema === 4 && rt.stores === 13 && rt.logs === 4 && rt.tomb === 1 && rt.mocks === 3 && rt.setKeys === "schedule,schedule-pte", JSON.stringify(rt));
+    ok("backup: schema 4, 13 stores; the 4 logs (one deleted, a tombstone) and 4 mocks (one deleted) and both schedule records are in the file", rt.schema === 4 && rt.stores === 13 && rt.logs === 4 && rt.tomb === 1 && rt.mocks === 4 && rt.setKeys === "schedule,schedule-pte", JSON.stringify(rt));
     ok("backup -> wipe -> restore (replace): the PTE stores and the settings come back identical; the Drive payload is schema 4 with them", rt.wiped === 0 && rt.same && rt.inPayload, JSON.stringify(rt));
     const old3 = { app: "english-learning-hub", schemaVersion: 3, exportedAt: "2026-11-01T00:00:00Z", data: {
       attempts: [{ id: "old-att", book: 12, test: 2, skill: "R", date: "2026-10-30", rawScore: 30, band: 7, createdAt: "2026-10-30T00:00:00Z", updatedAt: "2026-10-30T00:00:00Z", deleted: false }],
@@ -4095,7 +4224,7 @@ try {
       const r = await exportRaw();
       return { att: r.attempts.map((a) => a.id).sort().join(), logs: r.pte_logs.length, mocks: r.pte_mocks.length, keys: r.settings.map((s) => s.key).sort().join() };
     })()`);
-    ok("a schema 3 backup (no PTE stores) merges in: its attempt arrives, the PTE data on this device stays", m3.att.includes("old-att") && m3.logs === 4 && m3.mocks === 3 && m3.keys.includes("schedule-pte"), JSON.stringify(m3));
+    ok("a schema 3 backup (no PTE stores) merges in: its attempt arrives, the PTE data on this device stays", m3.att.includes("old-att") && m3.logs === 4 && m3.mocks === 4 && m3.keys.includes("schedule-pte"), JSON.stringify(m3));
     const r3 = await ev(`(async () => {
       const { importData } = await import('./js/services/backup.js');
       const { exportRaw } = await import('./js/services/repo.js');

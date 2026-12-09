@@ -40,3 +40,11 @@
   .pte-score-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pte-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Skills of a question type (L, R, S, W) and the skills of the latest mock under the target (step P2b) */
+.pte-skills { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.pte-skill {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 26px; padding: 0 8px; border-radius: 9999px;
+  background: var(--band-empty); color: var(--navy-900); font-size: var(--fs-label-md); font-weight: 700; line-height: 22px;
+}
+.skill-low { color: var(--err-grammar); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }

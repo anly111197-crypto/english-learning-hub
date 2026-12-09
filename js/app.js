@@ -3,6 +3,7 @@ import { startView } from "./views/start.js";
 import { ptePracticeView } from "./views/pte-practice.js";
 import { getExam, setExam, examLabel, isExamChosen, routeExam } from "./services/exam.js";
 import { showToast } from "./components/toast.js";
+import { sentenceSectionName } from "./services/taxonomy.js";
 import { placeholderView } from "./views/placeholder.js";
 import { dashboardView } from "./views/dashboard.js";
 import { devView } from "./views/dev.js";
@@ -27,7 +28,7 @@ const ROUTES = [
   { path: "/ai/writing",          key: "ai-writing",         nav: "ai",        title: "Writing & Speaking AI" },
   { path: "/ai/speaking",         key: "ai-speaking",        nav: "ai",        title: "Writing & Speaking AI" },
   { path: "/vocab",               key: "vocab",              nav: "vocab",     title: "Vocabulary Bank" },
-  { path: "/vocab/sentences",    key: "sentences",         nav: "vocab",     title: "Câu hay" },
+  { path: "/vocab/sentences",    key: "sentences",         nav: "vocab",     title: () => sentenceSectionName(getExam()) },
   { path: "/errors",              key: "errors",             nav: "errors",    title: "Grammar Notebook" },
   { path: "/start",              key: "start",              nav: null,        title: "Chọn phần" },
   { path: "/pte",                key: "pte",                nav: "practice",  title: "PTE Practice" },
@@ -87,6 +88,9 @@ function applyExam() {
     btn.querySelector(".exam-switch-name").textContent = label;
     btn.setAttribute("aria-label", `Đang ở phần ${label}. Bấm để đổi phần`);
   }
+  // The name of the sentence bank follows the part, also when the page is already open.
+  document.title = document.title.replace(/^(Template & câu hay|Câu hay)(?= · )/, sentenceSectionName(exam));
+  for (const t of document.querySelectorAll(".vocab-tab[data-tab=sentences]")) t.textContent = sentenceSectionName(exam);
   const sub = document.querySelector(".nav-brand-sub");
   if (sub) sub.textContent = exam === "pte" ? "PTE Academic" : "Cambridge IELTS 10–19";
   const link = document.querySelector('[data-nav="practice"]');

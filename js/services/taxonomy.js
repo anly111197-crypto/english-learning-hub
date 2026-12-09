@@ -1,7 +1,8 @@
 // Fixed lists used by forms and labels. Pure data.
 import { pteTaskLabel, pteTask } from "./pte-taxonomy.js";
 
-// The 10 error groups (spec 6.7). `slug` is what is stored in errors.type.
+// The error groups. `slug` is what is stored in errors.type. The first 10 are the groups of spec 6.7 (both parts); the last 3 carry
+// `exam: "pte"` (spec 11.10): they are offered in the PTE part only, but an error that already has one shows its name everywhere.
 export const ERROR_TYPES = [
   { slug: "tenses", label: "Tenses" },
   { slug: "articles", label: "Articles" },
@@ -13,7 +14,22 @@ export const ERROR_TYPES = [
   { slug: "collocations", label: "Collocations" },
   { slug: "plurals-countability", label: "Plurals & Countability" },
   { slug: "punctuation-spelling", label: "Punctuation & Spelling" },
+  { slug: "listening-mishear", label: "Nghe nhầm từ", exam: "pte" },
+  { slug: "pronunciation-fluency", label: "Phát âm / Trôi chảy", exam: "pte" },
+  { slug: "blank-collocation", label: "Collocation điền chỗ trống", exam: "pte" },
 ];
+
+// "Câu hay" in the IELTS part, "Template & câu hay" in the PTE part (spec 11.10).
+export const sentenceSectionName = (exam) => (exam === "pte" ? "Template & câu hay" : "Câu hay");
+
+// The groups offered (to pick, to filter, to send to Claude) in a part: IELTS the 10, PTE all 13.
+export const errorTypesFor = (exam) => ERROR_TYPES.filter((t) => !t.exam || t.exam === exam);
+// The same list plus the group an error already has when it is not in the list (so an edit never loses it).
+export function errorTypesWith(exam, current) {
+  const list = errorTypesFor(exam);
+  const have = ERROR_TYPES.find((t) => t.slug === current);
+  return have && !list.includes(have) ? [...list, have] : list;
+}
 
 export const errorTypeLabel = (slug) => ERROR_TYPES.find((t) => t.slug === slug)?.label ?? "Chưa rõ nhóm";
 

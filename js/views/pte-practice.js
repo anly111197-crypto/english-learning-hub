@@ -11,6 +11,7 @@ import { PTE_PARTS, pteTasksOfPart, pteTaskLabel, isPteCode } from "../services/
 import { allTaskStats, LOW_PCT, pctOfLog, sortedMocks, MOCK_FIELDS, MOCK_LABELS } from "../services/pte-stats.js";
 import { loadPteData, deleteLog, deleteMock } from "../services/pte-ops.js";
 
+const SKILL_NAME = { L: "Listening", R: "Reading", S: "Speaking", W: "Writing" };
 const FILTERS = [["all", "Tất cả"], ["new", "Chưa luyện"], ["low", `Điểm thấp (dưới ${LOW_PCT}%)`]];
 const RECENT_LOGS = 10;
 
@@ -33,6 +34,8 @@ function taskCard(task, stats) {
     h("div", { class: "pte-card-head" },
       h("h3", { class: "pte-card-name" }, pteTaskLabel(task.code)),
       h("span", { class: "chip nowrap" }, task.code)),
+    h("p", { class: "pte-skills", "aria-label": "Kỹ năng", dataset: { role: "pte-skills", priority: task.priority } },
+      task.skills.map((k) => h("span", { class: "pte-skill", dataset: { skill: k }, title: SKILL_NAME[k] }, k))),
     h("p", { class: "pte-card-count", dataset: { role: "pte-count" } }, stats.count === 0 ? "Đã luyện 0 lần" : `Đã luyện ${stats.count} lần`),
     last,
     stats.avgPct !== null ? h("p", { class: "pte-card-meta", dataset: { role: "pte-avg" } }, `Trung bình ${stats.scoredCount >= 5 ? "5" : stats.scoredCount} lần gần nhất: ${stats.avgPct}%`,

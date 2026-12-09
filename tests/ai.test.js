@@ -58,7 +58,7 @@ test("error_enrich: type must be one of the 10 groups and the signature must sta
   const ids = ["e1"];
   const run = (patch) => parseEnrichResult("error_enrich", answer("error_enrich", [errorItem("e1", patch)]), ids);
   assert.equal(run({}).items[0].signature, "articles:zero-article-uncountable");
-  assert.throws(() => run({ type: "grammar" }), (e) => /không thuộc 10 nhóm/.test(e.message));
+  assert.throws(() => run({ type: "grammar" }), (e) => /không thuộc các nhóm/.test(e.message));
   assert.throws(() => run({ signature: "tenses:past-simple" }), (e) => /phải bắt đầu bằng "articles:"/.test(e.message));
   assert.throws(() => run({ signature: "articles" }), (e) => /nhóm:quy-tắc/.test(e.message));
   assert.throws(() => run({ corrected: "" }), (e) => /thiếu corrected/.test(e.message));

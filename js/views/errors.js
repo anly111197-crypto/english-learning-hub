@@ -12,7 +12,7 @@ import { showOtherToggle, taskSelect, otherPartTag } from "../components/exam-sc
 import { getExam, scopeView, taskIndex, filterByTask, idsInExam, occurrencesOf } from "../services/exam.js";
 import { loadErrorData, updateError, setStatus, mergeErrors, deleteErrors } from "../services/error-ops.js";
 import { STATUS_LABELS, STATUSES, summarizeErrors, filterErrors, sortErrors, normalizeType } from "../services/errors.js";
-import { ERROR_TYPES, errorTypeLabel, sourceLabel, SKILL_LABELS, partLabel } from "../services/taxonomy.js";
+import { errorTypesFor, errorTypeLabel, sourceLabel, SKILL_LABELS, partLabel } from "../services/taxonomy.js";
 import { diffWords } from "../services/diff.js";
 import { normalizeText } from "../services/dedupe.js";
 import { isoDate } from "../services/leitner.js";
@@ -99,7 +99,7 @@ function renderFilters() {
   const chip = (label, pressed, onClick) => h("button", { type: "button", class: "chip-btn nowrap", "aria-pressed": String(pressed), onClick }, label);
   const types = [
     chip(`Tất cả ${s.total}`, f.type === null, () => set({ type: null })),
-    ...ERROR_TYPES.map((t) => chip(`${t.label} ${s.byType[t.slug] ?? 0}`, f.type === t.slug, () => set({ type: t.slug }))),
+    ...errorTypesFor(getExam()).map((t) => chip(`${t.label} ${s.byType[t.slug] ?? 0}`, f.type === t.slug, () => set({ type: t.slug }))),
     chip(`Chưa rõ ${s.byType[""] ?? 0}`, f.type === "", () => set({ type: "" })),
   ];
   const statuses = [["all", "Tất cả"], ["open", "Chưa khắc phục"], ...STATUSES.map((st) => [st, STATUS_LABELS[st]])]
@@ -402,7 +402,7 @@ export const errorsView = {
     state.showOther = false;
     state.selected.clear();
     // Filters start clean on every visit; the Dashboard can ask for some, e.g. #/errors?type=tenses&status=open
-    const type = query.type === "unknown" ? "" : ERROR_TYPES.some((t) => t.slug === query.type) ? query.type : null;
+    const type = query.type === "unknown" ? "" : errorTypesFor(getExam()).some((t) => t.slug === query.type) ? query.type : null;
     const status = query.status === "open" || STATUSES.includes(query.status) ? query.status : "all";
     state.filters = { type, status, q: "", sort: "occurrences", task: "" };
     const token = ++state.token;

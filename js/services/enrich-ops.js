@@ -36,7 +36,7 @@ export async function loadEnrichBatch(kind, selectedIds = null, exam = getExam()
   }
   const all = await list("errors");
   const batch = pickBatch(pool(all), { selectedIds });
-  return { kind, batch, all, pending: pendingCount(filterByExam(all, exam)), input: { items: errorPromptItems(batch), signatures: knownSignatures(all) } };
+  return { kind, batch, all, pending: pendingCount(filterByExam(all, exam)), input: { items: errorPromptItems(batch), signatures: knownSignatures(all), exam } };
 }
 
 export const rowsFor = (kind, batch, items) => (kind === "vocab" ? buildVocabRows(batch, items) : kind === "sentence" ? buildSentenceRows(batch, items) : buildErrorRows(batch, items));

@@ -10,11 +10,11 @@ import { PTE_PARTS, pteTasksOfPart } from "../services/pte-taxonomy.js";
 import { saveSentence, loadTopicSuggestions } from "../services/sentence-ops.js";
 import { usageFromSource } from "../services/sentences.js";
 import { openEnrich } from "./enrich-modal.js";
-import { ERROR_TYPES, SKILL_LABELS, PART_OPTIONS, POS_OPTIONS, SENTENCE_FUNCTIONS, sentenceUsageList } from "../services/taxonomy.js";
+import { errorTypesFor, SKILL_LABELS, PART_OPTIONS, POS_OPTIONS, SENTENCE_FUNCTIONS, sentenceUsageList } from "../services/taxonomy.js";
 import { BOOKS, TESTS } from "../services/progress.js";
 import { loadPracticeData } from "../services/practice-store.js";
 import { nextTest } from "../services/next-test.js";
-import { pickDefaultSource } from "../services/capture-source.js";
+import { pickDefaultSource, DEFAULT_PTE_REF } from "../services/capture-source.js";
 
 // The previous save is remembered (also across reloads, for 3 hours) so a run of captures on the same
 // test needs the source set only once.
@@ -64,7 +64,9 @@ function pteSourceBlock(initial) {
     PTE_PARTS.map((part) => h("optgroup", { label: part.label },
       pteTasksOfPart(part.value).map((t) => option(t.code, `${t.name} · ${t.code}`, initial?.task === t.code)))));
   const ref = h("input", { id: "qc-ref", class: "input", type: "text", maxlength: String(MAX_REF_CHARS), autocomplete: "off", autocapitalize: "none",
-    spellcheck: "false", placeholder: "ví dụ: APEUni #1234 hoặc Mock 3", value: initial?.ref ?? "" });
+    spellcheck: "false", placeholder: "ví dụ: APEUni #1234 hoặc Mock 3", value: initial?.ref || DEFAULT_PTE_REF });
+  // Tabbing into the box selects its text: put the caret at the end instead, so the number can be typed straight after "APEUni #".
+  ref.addEventListener("focus", () => setTimeout(() => { if (ref.selectionStart === 0 && ref.selectionEnd === ref.value.length) ref.setSelectionRange(ref.value.length, ref.value.length); }, 0));
   const field = (label, el, id) => h("div", { class: "field" }, h("label", { class: "field-label", for: id }, label), el);
   const node = h("div", { class: "source-block", dataset: { exam: "pte" } },
     h("p", { class: "field-label" }, "Nguồn"),
@@ -201,7 +203,7 @@ function buildForm(initialSource, initialTab, onClose, topics = [], exam = "ielt
     } else {
       const type = h("select", { id: "qc-type", class: "input" },
         option("", "Chưa rõ", values.type === ""),
-        ERROR_TYPES.map((t) => option(t.slug, t.label, values.type === t.slug)));
+        errorTypesFor(exam).map((t) => option(t.slug, t.label, values.type === t.slug)));
       type.addEventListener("change", () => { values.type = type.value; });
       fields.replaceChildren(
         field("Câu sai", textarea("qc-wrong", "wrong", "Câu bạn viết hoặc nói sai", { autofocus: true }), "qc-wrong"),
@@ -221,7 +223,8 @@ function buildForm(initialSource, initialTab, onClose, topics = [], exam = "ielt
 
   const fail = (message) => { error.textContent = message; error.hidden = false; };
 
-  async function submit(targetId) {
+  // keep: "Lưu và ghi tiếp" (PTE): the form stays open with the same source and question type; only what was typed is cleared.
+  async function submit(targetId, keep = false) {
     if (busy) return;
     busy = true;
     error.hidden = true;
@@ -242,7 +245,7 @@ function buildForm(initialSource, initialTab, onClose, topics = [], exam = "ielt
         const res = await saveSentence({ text: values.sentence, usage: values.usage, func: values.func, topic: values.topic, myNote: values.myNote, source: src, exam });
         memory.usage[exam] = values.usage || memory.usage[exam];
         writeLast(src);
-        modal.close();
+        finish(keep);
         if (res.status === "duplicate") {
           showToast(res.examAdded ? `Câu này đã có trong Câu hay, đã thêm vào phần ${examLabel(exam)}.` : "Câu này đã có trong Câu hay, không tạo thêm.", "ok", { label: "Xem câu", onClick: () => { location.hash = `#/vocab/sentences?id=${res.note.id}`; } });
           return;
@@ -259,7 +262,7 @@ function buildForm(initialSource, initialTab, onClose, topics = [], exam = "ielt
           : `Lỗi này đã có, đã tính thêm một lần gặp${res.examAdded ? `, đã thêm vào phần ${examLabel(exam)}` : ""} · ${n} mục chờ hoàn thiện`;
       }
       writeLast(src);
-      modal.close();
+      finish(keep);
       document.dispatchEvent(new CustomEvent("elh:data-changed"));
       // The button opens "Hoàn thiện với Claude" for the kind of item that was just saved (spec 5.4).
       showToast(message, "ok", { label: "Hoàn thiện với Claude", onClick: () => openEnrich(tab === "word" ? "vocab" : "error") });
@@ -268,6 +271,16 @@ function buildForm(initialSource, initialTab, onClose, topics = [], exam = "ielt
     } finally {
       busy = false;
     }
+  }
+
+  // After a save: close the form, or (keep) empty the typed text and start again on the first field.
+  function finish(keep) {
+    if (!keep) {
+      modal.close();
+      return;
+    }
+    Object.assign(values, { word: "", context: "", wrong: "", right: "", sentence: "", myNote: "" });
+    render(true);
   }
 
   // The word exists with several parts of speech: let the learner pick the card (spec 6.5).
@@ -292,7 +305,7 @@ function buildForm(initialSource, initialTab, onClose, topics = [], exam = "ielt
       const t = e.target;
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) {
         e.preventDefault();
-        submit();
+        submit(undefined, exam === "pte" && (e.ctrlKey || e.metaKey)); // Ctrl+Enter in the PTE part: save and go on
       } else if (e.altKey && (e.key === "1" || e.key === "2" || e.key === "3")) {
         e.preventDefault();
         setTab(TABS[Number(e.key) - 1][0], false);
@@ -310,6 +323,7 @@ function buildForm(initialSource, initialTab, onClose, topics = [], exam = "ielt
 
   const footerNode = h("div", { class: "modal-actions" },
     h("button", { type: "button", class: "btn btn-text", onClick: () => modal.close() }, "Hủy"),
+    exam === "pte" ? h("button", { type: "button", class: "btn btn-outline", dataset: { role: "save-next" }, title: "Ctrl+Enter", onClick: () => submit(undefined, true) }, "Lưu và ghi tiếp") : null,
     h("button", { type: "button", class: "btn btn-primary", onClick: () => submit() }, "Lưu (Enter)"));
 
   const modal = openModal({ title: exam === "pte" ? "Ghi nhanh · PTE" : "Ghi nhanh", content: formNode, footer: footerNode, onClose: () => { active = false; onClose?.(); } });

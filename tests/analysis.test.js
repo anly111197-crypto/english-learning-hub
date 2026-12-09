@@ -85,7 +85,7 @@ test("a missing field is reported: errors list, original, explanation, band7Text
   fails("writing_task2", no({ errors: "none" }), /"errors" phải là một danh sách/);
   fails("writing_task2", no({ errors: [err({ original: "" })] }), /Lỗi 1.*thiếu original/);
   fails("writing_task2", no({ errors: [err({ explanationVi: "" })] }), /thiếu explanationVi/);
-  fails("writing_task2", no({ errors: [err({ type: "grammar" })] }), /không thuộc 10 nhóm/);
+  fails("writing_task2", no({ errors: [err({ type: "grammar" })] }), /không thuộc các nhóm/);
   fails("writing_task2", no({ errors: [err({ signature: "tenses:x" })] }), /phải bắt đầu bằng "articles:"/);
   fails("writing_task2", no({ errors: [err({ severity: "huge" })] }), /severity/);
   fails("writing_task2", no({ band7Text: "" }), /thiếu band7Text/);

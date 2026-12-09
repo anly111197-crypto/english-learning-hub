@@ -3,6 +3,9 @@
 // check them against Pearson's handbook before the practice screens (step P3) use them.
 // prepSec / respondSec are null when they depend on the item (Read Aloud) or do not apply (Reading, most of Listening).
 // drill: "speak" | "write" | null (what the app can practise in step P3).
+// skills: which of the four skills the type counts for (Listening, Reading, Speaking, Writing) and priority: "high" | "normal"
+// (step P2b, spec 11.10). The skills table is a third-party reference: check it against Pearson's PTE Academic Score Guide
+// (07/2025) before relying on it.
 const T = (code, part, name, prepSec, respondSec, drill, extra = {}) => ({ code, part, name, prepSec, respondSec, drill, ...extra });
 
 export const PTE_PARTS = [
@@ -11,7 +14,7 @@ export const PTE_PARTS = [
   { value: "L", label: "Listening" },
 ];
 
-export const PTE_TASKS = [
+const BASE_TASKS = [
   T("RA", "SW", "Read Aloud", 40, null, "speak"), // 30-40 s of preparation, depending on the length of the text
   T("RS", "SW", "Repeat Sentence", 0, 15, "speak"),
   T("DI", "SW", "Describe Image", 25, 40, "speak"),
@@ -35,6 +38,20 @@ export const PTE_TASKS = [
   T("HIW", "L", "Highlight Incorrect Words", null, null, null),
   T("WFD", "L", "Write from Dictation", null, null, null),
 ];
+
+export const PTE_SKILLS = ["L", "R", "S", "W"];
+const SKILLS_OF = {
+  RA: "S", RS: "LS", DI: "S", RL: "LS", ASQ: "L", SGD: "LS", RTS: "S", SWT: "RW", WE: "W",
+  RFIB: "R", RMCM: "R", ROP: "R", RFIBD: "R", RMCS: "R",
+  SST: "LW", LMCM: "L", LFIB: "L", HCS: "LR", LMCS: "L", SMW: "L", HIW: "LR", WFD: "LW",
+};
+export const HIGH_PRIORITY = ["RS", "WFD", "RA", "DI", "RFIB", "RL", "SST", "HIW", "LFIB", "SWT", "WE", "SGD", "RTS"];
+
+export const PTE_TASKS = BASE_TASKS.map((t) => ({
+  ...t,
+  skills: PTE_SKILLS.filter((k) => SKILLS_OF[t.code].includes(k)),
+  priority: HIGH_PRIORITY.includes(t.code) ? "high" : "normal",
+}));
 
 export const PTE_CODES = PTE_TASKS.map((t) => t.code);
 export const isPteCode = (code) => PTE_CODES.includes(code);

@@ -7,7 +7,7 @@ import { showToast } from "../components/toast.js";
 import { openEnrich } from "../components/enrich-modal.js";
 import { openQuickCapture } from "../components/quick-capture.js";
 import { vocabTabs } from "../components/vocab-tabs.js";
-import { sourceLabel, hasSource, SENTENCE_FUNCTIONS, sentenceUsageLabel, sentenceFunctionLabel, sentenceUsageList } from "../services/taxonomy.js";
+import { sourceLabel, hasSource, sentenceSectionName, SENTENCE_FUNCTIONS, sentenceUsageLabel, sentenceFunctionLabel, sentenceUsageList } from "../services/taxonomy.js";
 import { getExam, scopeView, taskIndex, filterByTask } from "../services/exam.js";
 import { showOtherToggle, taskSelect, otherPartTag } from "../components/exam-scope-ui.js";
 import { filterSentences, sentenceStats, NO_TOPIC } from "../services/sentences.js";
@@ -232,7 +232,7 @@ function openPanel(id) {
     return;
   }
   const sheet = openSheet({
-    title: "Câu hay", content: node,
+    title: sentenceSectionName(getExam()), content: node,
     onClose: () => { if (state.sheet === sheet) { state.sheet = null; state.panelId = null; } },
   });
   state.sheet = sheet;
@@ -269,6 +269,8 @@ document.addEventListener("elh:exam-changed", () => {
   setData(state.raw);
   const sw = state.container?.querySelector("[data-role=show-other]");
   if (sw) sw.checked = false;
+  const heading = state.container?.querySelector(".page-title");
+  if (heading) heading.textContent = sentenceSectionName(getExam());
   renderFilterOptions();
   renderList();
 });
@@ -291,7 +293,7 @@ export const sentencesView = {
     container.replaceChildren(h("div", { class: "vocab sentences" },
       vocabTabs("sentences"),
       h("div", { class: "vocab-head" },
-        h("div", {}, h("h1", { class: "page-title" }, "Câu hay"), state.refs.stats),
+        h("div", {}, h("h1", { class: "page-title" }, sentenceSectionName(getExam())), state.refs.stats),
         h("div", { class: "vocab-actions" },
           h("button", { type: "button", class: "btn btn-primary", dataset: { role: "sentence-add" }, onClick: () => openQuickCapture({ tab: "sentence" }) }, "+ Thêm câu"),
           state.refs.enrich)),

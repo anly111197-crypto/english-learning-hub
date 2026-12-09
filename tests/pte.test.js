@@ -7,7 +7,7 @@ import {
 import {
   PTE_SCHEDULE_KEY, normalizePteSettings, validatePteSettings, priorityQueue, buildPteSchedule, taskMinutes, DEFAULT_PTE_SETTINGS,
 } from "../js/services/pte-schedule.js";
-import { PTE_CODES } from "../js/services/pte-taxonomy.js";
+import { PTE_CODES, pteTask } from "../js/services/pte-taxonomy.js";
 import { computeDashboard, recentActivity, ptePart } from "../js/services/dashboard-stats.js";
 import { mergeData, validateBackup, BackupError } from "../js/services/merge.js";
 import { STORE_NAMES, STORE_DEFS, APP_ID, SCHEMA_VERSION, KEY_FIELD } from "../js/services/schema.js";
@@ -193,7 +193,9 @@ test("PTE schedule settings: key schedule-pte, defaults (target 65, 60 minutes, 
 
 // ---- The plan ----
 
-test("priorityQueue: never practised (list order), then the weakest, then the others, the one practised longest ago first", () => {
+const highFirst = (codes) => [...codes.filter((c) => pteTask(c).priority === "high"), ...codes.filter((c) => pteTask(c).priority !== "high")];
+
+test("priorityQueue: never practised ('high' priority first, then the list order), then the weakest, then the others, the one practised longest ago first", () => {
   const logs = [
     log("RA", "2026-11-20", { scorePct: 80 }), log("RA", "2026-11-21", { scorePct: 80 }),
     log("DI", "2026-11-10", { scorePct: 40 }), log("DI", "2026-11-11", { scorePct: 50 }), // the weakest (45)
@@ -203,11 +205,11 @@ test("priorityQueue: never practised (list order), then the weakest, then the ot
   const q = priorityQueue(logs);
   assert.equal(q.length, 22);
   const never = PTE_CODES.filter((c) => !["RA", "DI", "RS", "WE"].includes(c));
-  assert.deepEqual(q.slice(0, never.length).map((x) => x.task), never);
+  assert.deepEqual(q.slice(0, never.length).map((x) => x.task), highFirst(never));
   assert.ok(q.slice(0, never.length).every((x) => x.reason === "never"));
   assert.deepEqual(q.slice(never.length).map((x) => [x.task, x.reason]), [["DI", "weakest"], ["RS", "oldest"], ["WE", "oldest"], ["RA", "oldest"]]);
   assert.equal(q[never.length].avgPct, 45);
-  assert.deepEqual(priorityQueue([]).map((x) => x.task), PTE_CODES); // nothing practised: the list order
+  assert.deepEqual(priorityQueue([]).map((x) => x.task), highFirst(PTE_CODES)); // nothing practised: 'high' priority first, each in the list order
 });
 
 const base = { target: 65, examDate: "", days: [1, 2, 3, 4, 5], minutes: 60 };
@@ -267,8 +269,8 @@ test("the days after today go on down the queue and wrap round; weekends and res
   const p = buildPteSchedule({ settings: base, logs: [], mocks: [], today: "2026-12-07" }); // Monday
   const tasksOf = (d) => d.session.items.map((i) => i.task);
   assert.deepEqual(tasksOf(p.week[0]), ["RA", "RS", "DI"]);
-  assert.deepEqual(tasksOf(p.week[1]), ["RL", "ASQ", "SGD"]);
-  assert.deepEqual(tasksOf(p.week[2]), ["RTS", "SWT", "WE"].slice(0, tasksOf(p.week[2]).length));
+  assert.deepEqual(tasksOf(p.week[1]), ["RL", "SGD", "RTS"]); // Answer Short Question is 'normal' priority: later
+  assert.deepEqual(tasksOf(p.week[2]), ["SWT", "WE"]); // 15 + 20 = 35 and a third would pass the 45 minutes
   assert.deepEqual(p.week.map((d) => d.state), ["today", "planned", "planned", "planned", "planned", "off", "off"]);
   assert.deepEqual(p.next, { date: "2026-12-08", session: p.week[1].session });
   const sunday = buildPteSchedule({ settings: base, logs: [], mocks: [], today: "2026-12-13" });
@@ -323,7 +325,8 @@ test("Dashboard PTE: what to practise next, the latest mock against the target, 
   const mocks = [mock("2026-12-01", 58), mock("2026-12-05", 62)];
   const d = computeDashboard({ exam: "pte", pteLogs: logs, pteMocks: mocks, pteSettings: { target: 70, days: [1], minutes: 60 }, today: TODAY });
   assert.equal(d.pte.target, 70);
-  assert.deepEqual(d.pte.hero, { task: "RS", label: "Repeat Sentence", reason: "never", lastDate: null, avgPct: null });
+  // the lowest skill of the latest mock (a tie goes to Listening) decides: the first 'high' type that counts for Listening
+  assert.deepEqual(d.pte.hero, { task: "RS", label: "Repeat Sentence", reason: "skill", lastDate: null, avgPct: null, skill: "L", mockDate: "2026-12-05" });
   assert.deepEqual([d.pte.mock.latest.overall, d.pte.mock.delta, d.pte.mock.gap, d.pte.mock.reached], [62, 4, 8, false]);
   assert.deepEqual(d.pte.practiced, { done: 2, total: 22, weekSessions: 3 });
   assert.equal(d.pte.hasLogs, true);

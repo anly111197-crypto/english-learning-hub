@@ -53,12 +53,14 @@ const card = (href, label, value, unit, ...rest) => h("a", { class: "stat-card",
 
 // ---- The PTE part (step P2, spec 11.6) ----
 const PTE_REASONS = { never: "Chưa luyện bao giờ", weakest: "Dạng yếu nhất của bạn", oldest: "Lâu chưa luyện" };
+const SKILL_NAMES = { L: "Listening", R: "Reading", S: "Speaking", W: "Writing" };
+const dmShort = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
 function pteHero(d) {
   const pte = d.pte;
   const label = `Đến hạn ôn: ${d.due.words} từ · ${d.due.errors} lỗi${d.due.sentences ? ` · ${d.due.sentences} câu hay` : ""}`;
   const next = pte.hero;
-  const reason = next ? `${PTE_REASONS[next.reason]}${next.reason === "weakest" && next.avgPct !== null ? ` (${next.avgPct}%)` : ""}${next.reason === "oldest" && next.lastDate ? ` (từ ${next.lastDate.slice(8, 10)}/${next.lastDate.slice(5, 7)})` : ""}` : "";
+  const reason = next?.reason === "skill" ? `${SKILL_NAMES[next.skill]} thấp nhất trong lần thi thử ${dmShort(next.mockDate)}` : next ? `${PTE_REASONS[next.reason]}${next.reason === "weakest" && next.avgPct !== null ? ` (${next.avgPct}%)` : ""}${next.reason === "oldest" && next.lastDate ? ` (từ ${next.lastDate.slice(8, 10)}/${next.lastDate.slice(5, 7)})` : ""}` : "";
   return h("section", { class: "hero", "aria-label": "Luyện PTE", dataset: { part: "pte" } },
     h("p", { class: "hero-chip nowrap", dataset: { role: "due-chip" } }, label),
     next ? h("h2", { class: "hero-title", dataset: { role: "pte-next" } }, "Luyện tiếp: ", h("span", { class: "nowrap" }, next.label)) : h("h2", { class: "hero-title" }, "Buổi luyện PTE"),
@@ -73,7 +75,7 @@ function pteCards(d) {
   const m = pte.mock;
   const mock = m.latest
     ? card("#/pte", "Mock gần nhất", String(m.latest.overall), "Overall",
-      h("p", { class: "stat-skills" }, ["L", "R", "S", "W"].map((k) => h("span", { class: "nowrap" }, `${k} ${m.latest[k]}`))),
+      h("p", { class: "stat-skills", dataset: { role: "pte-skill-scores" } }, ["L", "R", "S", "W"].map((k) => h("span", { class: `nowrap${m.lowSkills.includes(k) ? " skill-low" : ""}`, dataset: { skill: k, low: String(m.lowSkills.includes(k)) } }, `${k} ${m.latest[k]}`))),
       bar(Math.min(100, Math.round((m.latest.overall / pte.target) * 100)), "Mock gần nhất so với mục tiêu"),
       h("p", { class: "stat-sub", dataset: { role: "pte-target" } }, `Mục tiêu ${pte.target}${m.reached ? " · Đã đạt mục tiêu" : ` · còn thiếu ${m.gap}`}`))
     : card("#/pte", "Mock gần nhất", "–", null, h("p", { class: "stat-sub" }, "Chưa có lần thi thử nào"), h("p", { class: "stat-sub", dataset: { role: "pte-target" } }, `Mục tiêu ${pte.target}`));

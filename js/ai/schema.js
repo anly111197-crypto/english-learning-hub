@@ -7,6 +7,7 @@ export const TASKS = ["writing_task1", "writing_task2", "speaking", "vocab_enric
 export const MAX_ENRICH_BATCH = 20;
 export const POS_VALUES = ["noun", "verb", "adjective", "adverb", "phrase", "other"];
 export const MAX_SENTENCE_PHRASES = 2;
+// Every group that exists (the 10 of IELTS and the 3 of PTE, spec 11.10): an answer is checked against all of them, whichever part asked.
 export const ERROR_TYPE_SLUGS = ERROR_TYPES.map((t) => t.slug);
 
 export class AiFormatError extends Error {
@@ -73,7 +74,7 @@ function checkVocabItem(raw) {
 function checkErrorItem(raw) {
   const problems = [];
   const type = text(raw.type).toLowerCase();
-  if (!ERROR_TYPE_SLUGS.includes(type)) problems.push(`type "${text(raw.type)}" không thuộc 10 nhóm lỗi`);
+  if (!ERROR_TYPE_SLUGS.includes(type)) problems.push(`type "${text(raw.type)}" không thuộc các nhóm lỗi`);
   const signature = text(raw.signature).toLowerCase().replace(/\s/g, "");
   const colon = signature.indexOf(":");
   if (colon < 1 || colon === signature.length - 1) problems.push('signature phải có dạng "nhóm:quy-tắc"');
@@ -197,7 +198,7 @@ function checkError(raw) {
   const corrected = text(raw.corrected);
   if (!corrected) problems.push("thiếu corrected");
   const type = text(raw.type).toLowerCase();
-  if (!ERROR_TYPE_SLUGS.includes(type)) problems.push(`type "${text(raw.type)}" không thuộc 10 nhóm lỗi`);
+  if (!ERROR_TYPE_SLUGS.includes(type)) problems.push(`type "${text(raw.type)}" không thuộc các nhóm lỗi`);
   const signature = text(raw.signature).toLowerCase().replace(/\s/g, "");
   const colon = signature.indexOf(":");
   if (colon < 1 || colon === signature.length - 1) problems.push('signature phải có dạng "nhóm:quy-tắc"');

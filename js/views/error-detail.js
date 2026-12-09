@@ -1,6 +1,7 @@
 // Edit panel for one error: correction, group, Vietnamese rule, correct example, status.
 import { h, autoGrow } from "../components/dom.js";
-import { ERROR_TYPES } from "../services/taxonomy.js";
+import { errorTypesWith } from "../services/taxonomy.js";
+import { getExam } from "../services/exam.js";
 import { STATUSES, STATUS_LABELS, normalizeType } from "../services/errors.js";
 
 const field = (label, el, id, hint) => h("div", { class: "field" },
@@ -11,7 +12,7 @@ export function buildErrorEdit(error, on) {
   const corrected = h("textarea", { id: "ed-right", class: "input textarea", rows: "2", placeholder: "Câu đúng (sửa tối thiểu)" }, error.corrected ?? "");
   const type = h("select", { id: "ed-type", class: "input" },
     h("option", { value: "", selected: normalizeType(error.type) === "" ? true : null }, "Chưa rõ"),
-    ERROR_TYPES.map((t) => h("option", { value: t.slug, selected: error.type === t.slug ? true : null }, t.label)));
+    errorTypesWith(getExam(), error.type).map((t) => h("option", { value: t.slug, selected: error.type === t.slug ? true : null }, t.label)));
   const status = h("select", { id: "ed-status", class: "input" },
     STATUSES.map((s) => h("option", { value: s, selected: error.status === s ? true : null }, STATUS_LABELS[s])));
   const rule = h("textarea", { id: "ed-rule", class: "input textarea", rows: "3", placeholder: "Quy tắc bằng tiếng Việt" }, error.explanationVi ?? "");

@@ -247,8 +247,10 @@ Mục ghi nhanh có `enriched: false`. Nút hoàn thiện gom tối đa 20 mục
 - Collocations và họ từ của Claude được thêm vào những gì thẻ đang có, không thay thế.
 - Chống trùng sau khi hoàn thiện: nếu `lemma + pos` mới trùng một thẻ khác, thẻ vừa hoàn thiện gộp vào thẻ có sẵn (gộp `contexts`, `collocations`; chuyển `occurrences` và liên kết notebook), thẻ có sẵn giữ nguyên box, `nextReview` và `lapses`. Nếu `signature` trùng một lỗi có sẵn thì gộp vào lỗi đó và cộng `occurrences`. Khoá trùng một thẻ đã xoá thì dùng lại danh tính của thẻ đã xoá.
 
-### 6.7 Mười nhóm lỗi
+### 6.7 Nhóm lỗi (mười nhóm chung, ba nhóm riêng của PTE)
 Tenses · Articles · Prepositions · Subject-Verb Agreement · Passive Voice · Word Forms · Sentence Structure · Collocations · Plurals & Countability · Punctuation & Spelling.
+
+Phần PTE có thêm ba nhóm (Bước P2b, mục 11.10): `listening-mishear` "Nghe nhầm từ", `pronunciation-fluency` "Phát âm / Trôi chảy", `blank-collocation` "Collocation điền chỗ trống". `ERROR_TYPES` có 13 mục (ba mục sau mang `exam: "pte"`); `errorTypesFor(exam)` cho danh sách để chọn, lọc và gửi Claude (IELTS 10, PTE 13); tên và kiểm tra JSON dùng cả 13, nên lỗi đã có nhóm PTE vẫn hiện đúng tên ở phần IELTS (chỉ không có trong chọn nhóm và bộ lọc).
 
 ### 6.8 Số liệu
 Mọi con số trên Dashboard và thẻ tóm tắt tính lại từ bảng khi mở màn, không lưu riêng. Không hiển thị số liệu không tính được từ dữ liệu.
@@ -452,7 +454,7 @@ App có **hai phần riêng biệt, IELTS và PTE**, trong cùng một link, m�
 
 ### 11.3 Danh mục 22 dạng câu PTE (`js/services/pte-taxonomy.js`, dữ liệu thuần)
 
-Mã ngắn là giá trị lưu trong dữ liệu. Thời gian theo bản đề 2025–2026 (nguồn tham khảo cuối mục; An đối chiếu lại với PTE Academic Test Taker Handbook của Pearson trước khi code P3).
+Mã ngắn là giá trị lưu trong dữ liệu. Thời gian theo bản đề 2025–2026 (nguồn tham khảo cuối mục; An đối chiếu lại với PTE Academic Test Taker Handbook của Pearson trước khi code P3). Mỗi mục trong file còn có `skills` (kỹ năng L/R/S/W mà dạng đó góp) và `priority` (`high`/`normal`), xem 11.10.
 
 | Phần | Mã | Tên | Chuẩn bị | Trả lời | Chấm (tóm tắt) | Luyện trong app (P3) |
 |---|---|---|---|---|---|---|

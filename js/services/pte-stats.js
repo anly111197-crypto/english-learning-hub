@@ -1,7 +1,7 @@
 // PTE Practice numbers and checks (step P2, spec 11.5 and 11.6). Pure functions: no IndexedDB, no DOM.
 // A practice log is { task, date, items, scoreRaw?, scoreMax?, scorePct?, durationMin?, ref, note }; a mock is
 // { date, overall, L, R, S, W, ref, note }. Deleted records are ignored everywhere.
-import { PTE_CODES } from "./pte-taxonomy.js";
+import { PTE_CODES, PTE_SKILLS } from "./pte-taxonomy.js";
 import { isIsoDate, mondayOf } from "./schedule.js";
 
 export const LOW_PCT = 60; // a question type whose recent average is below this is "Điểm thấp"
@@ -151,12 +151,25 @@ export function sessionsThisWeek(logs, today) {
 // ---- Mock tests ----
 export const sortedMocks = (mocks) => live(mocks).sort(byNewest);
 
-// { latest, previous, delta, target, gap, reached }: delta = overall now - overall before; gap = what is missing to the target.
+// The lowest of the four skills of a mock test: { skill, score }; a tie goes to the skill that comes first in L, R, S, W.
+export function lowestSkill(mock) {
+  let best = null;
+  for (const skill of PTE_SKILLS) {
+    const score = mock?.[skill];
+    if (Number.isFinite(score) && (best === null || score < best.score)) best = { skill, score };
+  }
+  return best;
+}
+
+// { latest, previous, delta, target, gap, reached, lowest, lowSkills }: delta = overall now - overall before; gap = what is
+// missing to the target; lowSkills = the skills of the latest mock under the target (the target applies to every skill).
 export function mockSummary(mocks, target) {
   const [latest = null, previous = null] = sortedMocks(mocks);
   const t = Number.isInteger(target) ? target : null;
   return {
     latest, previous,
+    lowest: lowestSkill(latest),
+    lowSkills: latest && t !== null ? PTE_SKILLS.filter((k) => latest[k] < t) : [],
     delta: latest && previous ? latest.overall - previous.overall : null,
     target: t, gap: latest && t !== null ? Math.max(0, t - latest.overall) : null,
     reached: Boolean(latest && t !== null && latest.overall >= t),
