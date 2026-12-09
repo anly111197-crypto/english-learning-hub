@@ -17,6 +17,8 @@ import { loadVocabData, updateVocab, mergeVocab, markLearned, deleteVocab, findC
 import { buildVocabDetail } from "./vocab-detail.js";
 import { notesFor } from "../services/notebook-ops.js";
 import { vocabTabs } from "../components/vocab-tabs.js";
+import { showOtherToggle, taskSelect, otherPartTag } from "../components/exam-scope-ui.js";
+import { getExam, scopeView, taskIndex, filterByTask, taskOfSource } from "../services/exam.js";
 
 const NO_TOPIC = "__none";
 const phone = window.matchMedia("(max-width: 767px)");
@@ -24,15 +26,29 @@ const phone = window.matchMedia("(max-width: 767px)");
 const state = {
   active: false,
   container: null,
-  data: null, // { vocab, occurrences }
+  data: null, // { vocab, occurrences }: vocab is what the list shows (the open part, plus the other one when switched on)
+  raw: null, // everything that was read
+  mine: [], // the words of the open part: every number counts these only
+  showOther: false,
+  taskIdx: new Map(),
   derived: new Map(), // word id -> { sources, text }
-  filters: { q: "", source: "", topic: "", boxes: new Set(), pending: false, due: false },
+  filters: { q: "", source: "", task: "", topic: "", boxes: new Set(), pending: false, due: false },
   selected: new Set(),
   sheet: null,
   panelId: null,
   token: 0,
   refs: {},
 };
+
+// ---- Which words are shown (step P1b) ----
+function setData(raw) {
+  state.raw = raw;
+  const exam = getExam();
+  const { mine, shown } = scopeView(raw.vocab, exam, state.showOther);
+  state.mine = mine;
+  state.data = { ...raw, vocab: shown };
+  state.taskIdx = taskIndex(shown, raw.occurrences);
+}
 
 // ---- Derived data ----
 function derive() {
@@ -47,7 +63,9 @@ function derive() {
     for (const s of [...(byWord.get(w.id) ?? []).map((o) => o.source), ...(w.contexts ?? []).map((c) => c.source)]) {
       if (s && sourceExam(s)) seen.set(sourceKey(s), s);
     }
-    const sources = [...seen.values()];
+    // The sources of the open part come first (the list shows the first one).
+    const exam = getExam();
+    const sources = [...seen.values()].sort((a, b) => Number(sourceExam(b) === exam) - Number(sourceExam(a) === exam));
     const text = foldForSearch([
       w.word, w.lemma, w.meaningVi, w.definitionEn, w.topic, ...(w.collocations ?? []), ...(w.synonyms ?? []),
       ...(w.contexts ?? []).map((c) => c.sentence),
@@ -69,6 +87,7 @@ function matches(w) {
       : d.sources.some((s) => s.book === Number(f.source));
     if (!ok) return false;
   }
+  if (f.task && !state.taskIdx.get(w.id)?.has(f.task)) return false;
   if (f.topic) {
     if (f.topic === NO_TOPIC ? w.topic : w.topic !== f.topic) return false;
   }
@@ -135,7 +154,7 @@ function renderTable(host, words) {
       h("td", { class: "col-word" }, h("div", { class: "word-cell" },
         h("button", { type: "button", class: "link-btn", onClick: () => openPanel(w.id) }, w.word),
         speakButton(w.word))),
-      h("td", { class: "col-meaning" }, meaningText(w), " ", pendingTag(w)),
+      h("td", { class: "col-meaning" }, meaningText(w), " ", pendingTag(w), " ", otherPartTag(w, "vocab")),
       h("td", { class: "col-source" }, sourceText(w)),
       h("td", { class: "col-box nowrap" }, h("span", { class: "chip" }, `H${w.box}`)),
       h("td", { class: `col-next nowrap${isDue(w) ? " is-due" : ""}` }, nextReviewText(w))))));
@@ -151,7 +170,7 @@ function renderCards(host, words) {
       h("div", { class: "word-cell" },
         h("button", { type: "button", class: "link-btn", onClick: () => openPanel(w.id) }, w.word),
         speakButton(w.word)),
-      h("p", { class: "vocab-card-meaning" }, meaningText(w), " ", pendingTag(w)),
+      h("p", { class: "vocab-card-meaning" }, meaningText(w), " ", pendingTag(w), " ", otherPartTag(w, "vocab")),
       h("p", { class: "vocab-card-meta" }, sourceText(w), h("span", { class: "chip" }, `H${w.box}`),
         h("span", { class: `nowrap${isDue(w) ? " is-due" : ""}` }, nextReviewText(w))))))));
 }
@@ -191,7 +210,7 @@ function renderList() {
 }
 
 function renderStats(shown) {
-  const { vocab } = state.data;
+  const vocab = state.mine; // the numbers count the words of the open part only
   const due = vocab.filter((w) => isDue(w)).length;
   const pending = vocab.filter((w) => !w.enriched).length;
   const filteredOn = shown !== vocab.length;
@@ -324,6 +343,12 @@ function closePanel() {
 // ---- Filters ----
 function renderFilterOptions() {
   const { source, topic } = state.refs;
+  // Cam / Test filters are IELTS only; the PTE part filters by question type instead.
+  const pte = getExam() === "pte";
+  source.hidden = pte;
+  state.refs.task.hidden = !pte;
+  if (pte) state.filters.source = "";
+  else state.filters.task = "";
   const counts = new Map();
   for (const d of state.derived.values()) {
     for (const k of new Set(d.sources.filter((s) => s.book).map((s) => `b${s.book}`))) counts.set(k, (counts.get(k) ?? 0) + 1);
@@ -349,6 +374,8 @@ function buildFilters() {
   search.addEventListener("input", () => { f.q = search.value; renderList(); });
   const source = h("select", { class: "input", "aria-label": "Lọc theo nguồn" });
   source.addEventListener("change", () => { f.source = source.value; renderList(); });
+  const taskSel = taskSelect(f.task, (v) => { f.task = v; renderList(); });
+  state.refs.task = taskSel;
   const topic = h("select", { class: "input", "aria-label": "Lọc theo chủ đề" });
   topic.addEventListener("change", () => { f.topic = topic.value; renderList(); });
   state.refs.source = source;
@@ -364,14 +391,16 @@ function buildFilters() {
 
   return h("div", { class: "vocab-filters" },
     h("div", { class: "vocab-search" }, search),
-    h("div", { class: "vocab-selects" }, source, topic),
-    h("div", { class: "chip-group", role: "group", "aria-label": "Lọc theo hộp Leitner" }, boxes, due, pending));
+    h("div", { class: "vocab-selects" }, source, topic, taskSel), // topic stays the 2nd select (e2e and bookmarks rely on the order)
+    h("div", { class: "chip-group", role: "group", "aria-label": "Lọc theo hộp Leitner" }, boxes, due, pending),
+    showOtherToggle(state.showOther, (on) => { state.showOther = on; setData(state.raw); derive(); renderFilterOptions(); renderList(); renderBulk(); }));
 }
 
 // ---- Lifecycle ----
 async function reload() {
-  state.data = await loadVocabData();
+  const raw = await loadVocabData();
   if (!state.active) return;
+  setData(raw);
   derive();
   renderFilterOptions();
   renderList();
@@ -384,15 +413,33 @@ async function reload() {
 
 phone.addEventListener("change", () => { if (state.active && state.data) renderList(); });
 document.addEventListener("elh:data-changed", () => { if (state.active) reload().catch(() => {}); });
+// The part changed: start again with the new part's words (filters and the "other part" switch are not kept).
+document.addEventListener("elh:exam-changed", () => {
+  if (!state.active || !state.raw) return;
+  state.showOther = false;
+  Object.assign(state.filters, { source: "", task: "", topic: "" }); // in place: the controls built at mount keep using this object
+  state.selected.clear();
+  closePanel();
+  setData(state.raw);
+  derive();
+  const sw = state.container?.querySelector("[data-role=show-other]");
+  if (sw) sw.checked = false;
+  renderFilterOptions();
+  renderList();
+  renderBulk();
+});
 
 export const vocabView = {
   mount(container, _params, query = {}) {
     state.active = true;
     state.container = container;
     state.data = null;
+    state.raw = null;
+    state.mine = [];
+    state.showOther = false;
     state.selected.clear();
     // Filters start clean on every visit; the Dashboard can ask for one, e.g. #/vocab?due=1
-    state.filters = { q: "", source: "", topic: "", boxes: new Set(), pending: query.pending === "1", due: query.due === "1" };
+    state.filters = { q: "", source: "", task: "", topic: "", boxes: new Set(), pending: query.pending === "1", due: query.due === "1" };
     const token = ++state.token;
 
     state.refs.stats = h("p", { class: "vocab-stats" }, "Đang tải…");
@@ -416,7 +463,7 @@ export const vocabView = {
 
     loadVocabData().then((data) => {
       if (token !== state.token) return;
-      state.data = data;
+      setData(data);
       derive();
       renderFilterOptions();
       renderList();

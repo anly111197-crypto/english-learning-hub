@@ -49,6 +49,26 @@ const card = (href, label, value, unit, ...rest) => h("a", { class: "stat-card",
   h("p", { class: "stat-value" }, h("span", { class: "nowrap" }, value), unit ? h("span", { class: "stat-unit nowrap" }, ` ${unit}`) : null),
   ...rest);
 
+// The PTE part for now (until step P2): the due label, the way into the warm-up, and the PTE words and errors.
+function pteHero(d) {
+  const label = `Đến hạn ôn: ${d.due.words} từ · ${d.due.errors} lỗi${d.due.sentences ? ` · ${d.due.sentences} câu hay` : ""}`;
+  return h("section", { class: "hero", "aria-label": "Luyện PTE", dataset: { part: "pte" } },
+    h("p", { class: "hero-chip nowrap", dataset: { role: "due-chip" } }, label),
+    h("h2", { class: "hero-title" }, "Buổi luyện PTE"),
+    h("div", { class: "hero-actions" },
+      h("a", { class: "btn btn-hero", href: "#/warmup" }, d.warmedToday ? "Khởi động thêm" : "Bắt đầu buổi luyện (khởi động 15 phút)")));
+}
+
+function pteCards(d) {
+  const v = d.vocab;
+  const e = d.errors;
+  const vocab = card(v.href, "Từ vựng đã lưu", String(v.total), "từ",
+    h("p", { class: "stat-sub" }, h("span", { class: "nowrap" }, `+ ${v.due} đến hạn`), " · ", h("span", { class: "nowrap" }, `+ ${v.pending} chờ hoàn thiện`)));
+  const errSub = e.top ? `Nhóm nhiều nhất: ${e.top.label} (${e.top.count} lỗi)` : e.total === 0 ? "Chưa có lỗi nào" : "Đã khắc phục hết";
+  const errors = card(e.href, "Lỗi cần khắc phục", String(e.open), "lỗi", h("p", { class: "stat-sub" }, errSub));
+  return h("section", { class: "stat-grid", "aria-label": "Tóm tắt" }, vocab, errors);
+}
+
 function statCards(d) {
   const p = d.progress;
   const b = d.band;
@@ -129,14 +149,18 @@ export function dashboardView(container) {
 
   const load = () => Promise.all([loadDashboardData(), loadScheduleRecord().catch(() => null)]).then(([data, scheduleRecord]) => {
     if (!container.contains(body)) return; // the user already moved to another page
-    const d = computeDashboard({ ...data, today: isoDate() });
+    const exam = getExam();
+    const d = computeDashboard({ ...data, exam, today: isoDate() }); // the numbers of the open part only (step P1b)
     countPendingByKind().catch(() => ({ vocab: 0, errors: 0, sentences: 0 })).then((pending) => {
       if (!container.contains(body)) return;
+      if (exam === "pte") {
+        // No Cambridge hero, schedule, progress or band here: the PTE Dashboard comes with step P2.
+        body.replaceChildren(pteHero(d), pteCards(d), enrichCard(pending),
+          h("p", { class: "dashboard-pte-note", dataset: { role: "pte-soon" } }, "PTE Practice, điểm thi thử và lịch PTE sắp có (bước P2)."));
+        return;
+      }
       const schedule = scheduleSection({ record: scheduleRecord, attempts: data.attempts, today: isoDate(), onChange: load });
-      const examNote = getExam() === "pte"
-        ? h("p", { class: "exam-note", dataset: { role: "exam-note" } }, "Dashboard PTE sắp có (bước P2). Các số liệu dưới đây là của phần IELTS và chưa tách theo phần.")
-        : null;
-      body.replaceChildren(...[examNote, hero(d), schedule, statCards(d), enrichCard(pending), activitySection(d)].filter(Boolean));
+      body.replaceChildren(...[hero(d), schedule, statCards(d), enrichCard(pending), activitySection(d)].filter(Boolean));
     });
   }).catch((err) => {
     if (container.contains(body)) body.replaceChildren(h("p", { class: "form-error" }, `Không đọc được dữ liệu: ${err.message}`));
@@ -144,9 +168,13 @@ export function dashboardView(container) {
   load();
 
   // Quick capture and restore announce new data: refresh the numbers while this page is open.
+  // A change of part (IELTS / PTE) reloads it too.
   const onChange = () => {
-    if (!container.contains(body)) document.removeEventListener("elh:data-changed", onChange);
-    else load();
+    if (!container.contains(body)) {
+      document.removeEventListener("elh:data-changed", onChange);
+      document.removeEventListener("elh:exam-changed", onChange);
+    } else load();
   };
   document.addEventListener("elh:data-changed", onChange);
+  document.addEventListener("elh:exam-changed", onChange);
 }

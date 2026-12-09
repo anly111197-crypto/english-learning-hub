@@ -38,6 +38,8 @@ a.btn { text-decoration: none; }
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: var(--fs-label-md); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted);
 }
+.summary-card { min-width: 0; }
+.summary-value { overflow: hidden; text-overflow: ellipsis; } /* a long group name ("Subject-Verb Agreement") must not widen the page on a phone */
 .summary-value { margin-top: var(--space-xs); font-size: var(--fs-headline-lg); line-height: var(--lh-headline-lg); font-weight: 700; color: var(--navy-900); }
 .summary-sub { margin-top: var(--space-xs); font-size: var(--fs-body-sm); line-height: var(--lh-body-sm); color: var(--text-muted); }
 .summary-skills { display: flex; flex-wrap: wrap; gap: 2px var(--space-md); margin-top: var(--space-sm); font-size: var(--fs-label-md); font-weight: 700; color: var(--navy-900); }

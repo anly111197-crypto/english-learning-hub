@@ -3,7 +3,7 @@ import { list, put } from "./repo.js";
 import { matchVocab, addContext, findErrorDuplicate, normalizeText } from "./dedupe.js";
 import { isoDate, addDays } from "./leitner.js";
 import { statusAfterRecurrence } from "./errors.js";
-import { getExam, withExam } from "./exam.js";
+import { getExam, withExam, inExam } from "./exam.js";
 import { isPteCode } from "./pte-taxonomy.js";
 
 export class CaptureError extends Error {
@@ -25,11 +25,11 @@ export function cleanSource(source) {
   return { book: Number(source.book), test: num(source.test), skill: source.skill || null, part: source.part ? num(source.part) : null };
 }
 
-// How many saved items still wait for Claude (enriched: false), counted from the database.
-export async function countPending() {
+// How many saved items of the open part still wait for Claude (enriched: false), counted from the database.
+export async function countPending(exam = getExam()) {
   const [vocab, errors, notes] = await Promise.all([list("vocab"), list("errors"), list("notes")]);
-  const sentences = notes.filter((n) => n.kind === "sentence" && !n.enriched).length;
-  return vocab.filter((v) => !v.enriched).length + errors.filter((e) => !e.enriched).length + sentences;
+  const waiting = (rows) => rows.filter((r) => !r.enriched && inExam(r, exam)).length;
+  return waiting(vocab) + waiting(errors) + waiting(notes.filter((n) => n.kind === "sentence"));
 }
 
 // targetId: undefined = decide automatically; a card id = add to that card; null = make a new card.

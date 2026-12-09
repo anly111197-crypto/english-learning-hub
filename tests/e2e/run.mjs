@@ -3317,7 +3317,9 @@ try {
     const text = (sel) => ev(`document.querySelector(${JSON.stringify(sel)})?.innerText ?? ''`);
     const count = (sel) => ev(`document.querySelectorAll(${JSON.stringify(sel)}).length`);
     const realClick = async (sel) => {
-      const r = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) throw new Error('no ' + ${JSON.stringify(sel)}); e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
+      await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) throw new Error('no ' + ${JSON.stringify(sel)}); e.scrollIntoView({ block: 'center' }); return true; })()`);
+      await sleep(300); // the scroll may be animated: measure after it
+      const r = await ev(`(() => { const b = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
       for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: r.x, y: r.y, button: "left", clickCount: 1 });
       await sleep(350);
     };
@@ -3375,7 +3377,7 @@ try {
     await realClick(".exam-card[data-exam=pte]");
     ok("a click on the card works too: it opens the page that was asked for (#/pte)", await waitFor(`location.hash === '#/pte' && document.querySelector('.pte-soon')`, 8000), await hash());
     await go(BASE + "#/", W, H);
-    ok("the Dashboard in the PTE part has a note that the PTE Dashboard is coming (step P2)", await waitFor(`document.querySelector('[data-role=exam-note]')`, 8000) && (await text("[data-role=exam-note]")).includes("Dashboard PTE sắp có"));
+    ok("the Dashboard in the PTE part says that PTE Practice, mock scores and the PTE schedule are coming (step P2)", await waitFor(`document.querySelector('[data-role=pte-soon]')`, 8000) && (await text("[data-role=pte-soon]")).includes("sắp có (bước P2)"));
     await shot(`${tag}-pte-dashboard.png`);
 
     // ---- Route rules ----
@@ -3396,7 +3398,7 @@ try {
     }
     await go(BASE + "#/", W, H);
     await waitFor(`document.querySelector('[data-role=due-chip]')`, 8000);
-    ok("the Dashboard note exists only in the PTE part", (await count("[data-role=exam-note]")) === 0);
+    ok("the 'PTE sắp có' line exists only in the PTE part", (await count("[data-role=pte-soon]")) === 0 && (await count("[data-role=exam-note]")) === 0);
     // the dev page is never sent to the question
     await ev(`sessionStorage.removeItem('elh.examChosen')`);
     await go(BASE + "?dev=1#/dev", W, H);
@@ -3563,9 +3565,197 @@ try {
     ok("the Drive payload carries the labels", rt.inPayload);
     await go(BASE + "#/vocab", W, H);
     await waitFor(`document.querySelector('.vocab-head')`, 6000);
-    ok("after the restore the Vocabulary Bank shows the words (this step does not filter by part yet)", (await count(".vocab-table tbody tr, .vocab-card")) === 3);
+    ok("after the restore the IELTS Vocabulary Bank shows the 2 IELTS words (retell is PTE only)", (await count(".vocab-table tbody tr, .vocab-card")) === 2);
     if (mobile) ok("390px: the Vocabulary Bank has no horizontal overflow", await noOverflow());
     await shot(`${tag}-ielts-vocab.png`);
+
+    // =====================================================================================================
+    // Step P1b: each part shows its own data. Seeded with the app's own put(), then everything is read from the screens.
+    // =====================================================================================================
+    const putApp = (store, rec) => ev(`import('./js/services/repo.js').then((m) => m.put(${JSON.stringify(store)}, ${JSON.stringify(rec)})).then(() => true)`);
+    const todayIso = await ev(`(() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); })()`);
+    const CAMSRC = { book: 15, test: 1, skill: null, part: null };
+    const WESRC = { exam: "pte", task: "WE", ref: "Mock 1" };
+    const vbase = { ipa: "", definitionEn: "", topic: "", collocations: [], synonyms: [], lapses: 0, lastReviewedAt: null, box: 1, nextReview: "2026-12-01" };
+    await putApp("vocab", { ...vbase, word: "persuade", lemma: "persuade", pos: "verb", meaningVi: "", contexts: [{ sentence: "I persuade the panel.", source: WESRC, date: todayIso }], enriched: false, exams: ["pte"] });
+    await putApp("vocab", { ...vbase, word: "harbour", lemma: "harbour", pos: "noun", meaningVi: "bến cảng", contexts: [{ sentence: "The harbour is busy.", source: CAMSRC, date: todayIso }], enriched: true, exams: ["ielts"] });
+    await putApp("vocab", { ...vbase, word: "bridge", lemma: "bridge", pos: "noun", meaningVi: "cây cầu", contexts: [], enriched: true }); // an old record: no exams = IELTS
+    const ebase = { type: "subject-verb-agreement", explanationVi: "Chủ ngữ số ít.", correctExample: "x", occurrences: 1, firstSeen: todayIso, lastSeen: todayIso, status: "new", warmupStreak: 0, enriched: true };
+    await putApp("errors", { ...ebase, id: "e-ielts", original: "I has a book.", corrected: "I have a book.", signature: "subject-verb-agreement:have-has", exams: ["ielts"] });
+    await putApp("errors", { ...ebase, id: "e-pte", original: "She go to school.", corrected: "She goes to school.", signature: "subject-verb-agreement:go-goes", exams: ["pte"] });
+    await putApp("occurrences", { itemType: "error", itemId: "e-ielts", source: CAMSRC, sentence: "I has a book.", date: todayIso });
+    await putApp("occurrences", { itemType: "error", itemId: "e-pte", source: WESRC, sentence: "She go to school.", date: todayIso });
+    const sbase = { kind: "sentence", myNote: "", favorite: false, enriched: true, meaningVi: "m", phrases: [], exampleEn: "e", exampleTopic: "t", origin: "manual", links: [], topic: "" };
+    await putApp("notes", { ...sbase, text: "The figures rose steadily over the period.", usage: "task1", func: "trend", source: { book: 15, test: 1, skill: "W", part: 1 }, frame: "X rose steadily over Y.", exams: ["ielts"] });
+    await putApp("notes", { ...sbase, text: "It is widely believed that technology brings benefits.", usage: "pte-we", func: "", source: WESRC, frame: "It is widely believed that X brings Y.", exams: ["pte"] });
+    const exItem = (errorId) => [{ id: "i1", errorId, kind: "fill", question: "q ___", answer: "a", acceptedAnswers: ["a"], explanationVi: "", userAnswer: "a", correct: true, selfGraded: false }];
+    await putApp("exercises", { id: "x-ielts", errorIds: ["e-ielts"], items: exItem("e-ielts"), score: 1, doneAt: new Date().toISOString(), aiMode: "manual" });
+    await putApp("exercises", { id: "x-pte", errorIds: ["e-pte"], items: exItem("e-pte"), score: 1, doneAt: new Date().toISOString(), aiMode: "manual" });
+    await ev(`document.dispatchEvent(new CustomEvent('elh:data-changed'))`); // the seeds went straight to the database: tell the open screens
+    // What the data holds now (by part): IELTS words mitigate, a brand new ielts word, harbour, bridge; PTE words mitigate, retell, persuade.
+    const rowsOf = () => count(".vocab-table tbody tr, .vocab-card");
+    const listText = () => text(".vocab-list");
+    const statsText = () => text(".vocab-stats").then((t) => t.replace(/\s+/g, " "));
+    const space = () => keyEv(" ", { code: "Space", vk: 32, text: " " });
+    // The part is changed the way the app does it (setExam: stored, announced to the open screens), then the route opens.
+    const goPart = async (part, route) => {
+      await ev(`import('./js/services/exam.js').then((m) => m.setExam(${JSON.stringify(part)}))`);
+      await go(BASE + route, W, H);
+      await sleep(900);
+    };
+
+    // ---- Vocabulary Bank in PTE ----
+    await goPart("pte", "#/vocab");
+    await waitFor(`document.querySelector('.vocab-stats')?.textContent.includes('Tổng')`, 8000);
+    const pteWords = await listText();
+    ok("PTE Vocabulary Bank: only the PTE words (mitigate is shared); no IELTS-only word", (await rowsOf()) === 3 && ["mitigate", "retell", "persuade"].every((w) => pteWords.includes(w)) && !["a brand new ielts word", "harbour", "bridge"].some((w) => pteWords.includes(w)), pteWords.replace(/\s+/g, " ").slice(0, 200));
+    ok("the numbers count the PTE words only: 'Tổng 3 từ', 'Chờ hoàn thiện 3', Claude button '(3)'", (await statsText()).startsWith("Tổng 3 từ") && (await statsText()).includes("Chờ hoàn thiện 3") && (await text("[data-role=enrich-open]")) === "Hoàn thiện với Claude (3)", await statsText());
+    ok("PTE: the Cam / Test source filter is hidden and the 'Dạng câu' filter (22 types) takes its place", (await ev(`document.querySelector('.vocab-selects select:nth-child(1)').hidden`)) === true && (await ev(`document.querySelector('[data-filter=task]').hidden`)) === false && (await count("[data-filter=task] option")) === 23 && (await count("[data-filter=task] optgroup")) === 3);
+    await setSelect("[data-filter=task]", "WE");
+    ok("filter 'Write Essay' -> only the word met in a Write Essay task (persuade)", (await rowsOf()) === 1 && (await listText()).includes("persuade"));
+    await setSelect("[data-filter=task]", "DI");
+    ok("filter 'Describe Image' -> mitigate (context) and retell (occurrence)", (await rowsOf()) === 2 && (await listText()).includes("mitigate") && (await listText()).includes("retell"));
+    await setSelect("[data-filter=task]", "");
+    ok("a word's source column shows the PTE source of the open part", (await listText()).includes("PTE · WE") && (await listText()).includes("PTE · DI"), (await listText()).replace(/\s+/g, " ").slice(0, 300));
+    if (mobile) ok("390px: PTE Vocabulary Bank has no horizontal overflow", await noOverflow());
+    await shot(`${tag}-p1b-pte-vocab.png`);
+
+    // CSV = the list that is shown
+    await ev(`window.__blobs = []; const orig = URL.createObjectURL.bind(URL); URL.createObjectURL = (b) => { window.__blobs.push(b); return orig(b); }`);
+    await realClick(".vocab-actions .btn-outline:last-child");
+    await sleep(500);
+    const csv = await ev(`(async () => { const b = window.__blobs.at(-1); return b ? await b.text() : ''; })()`);
+    ok("'Xuất CSV' exports the list of the open part: the 3 PTE words, not the IELTS ones", csv.includes("mitigate") && csv.includes("retell") && csv.includes("persuade") && !csv.includes("harbour") && !csv.includes("bridge") && !csv.includes("brand new"), csv.slice(0, 160).replace(/\s+/g, " "));
+
+    // Hoàn thiện với Claude: the batch of the open part
+    await ev(`navigator.clipboard.writeText = (t) => { window.__clip = t; return Promise.resolve(); }`);
+    await realClick("[data-role=enrich-open]");
+    await modalOpen();
+    ok("Hoàn thiện với Claude in PTE: the dialog is for the 3 PTE words", (await text(".modal-title")) === "Hoàn thiện với Claude · 3 từ", await text(".modal-title"));
+    await realClick("[data-role=enrich-copy]");
+    const prompt = (await ev(`window.__clip ?? ''`)) || (await ev(`document.querySelector('[data-role=enrich-fallback]').value`));
+    const inputPart = prompt.split("Input (")[1] ?? ""; // the words that are sent (the instructions mention "Cambridge", which contains "bridge")
+    ok("its prompt holds the PTE words only", inputPart.includes("persuade") && inputPart.includes("retell") && inputPart.includes("mitigate") && !inputPart.includes("brand new") && !inputPart.includes("harbour") && !inputPart.includes('"bridge"') && inputPart.startsWith("3 items"), inputPart.slice(0, 120).replace(/\s+/g, " "));
+    await ev(`document.querySelector('dialog.modal .modal-actions .btn-text').click()`);
+    await modalGone();
+
+    // "Hiện cả mục của phần kia" + "Thêm vào phần này"
+    ok("the switch 'Hiện cả mục của phần kia' is off by default", (await ev(`document.querySelector('[data-role=show-other]').checked`)) === false);
+    await realClick(".exam-toggle");
+    await sleep(300);
+    ok("on: the 3 IELTS-only words appear after the 3 PTE ones (6 rows), tagged 'IELTS' with an add button; the numbers do not change", (await rowsOf()) === 6 && (await count("[data-role=exam-tag]")) === 3 && (await ev(`[...document.querySelectorAll('[data-role=exam-tag]')].every((t) => t.textContent === 'IELTS')`)) && (await count("[data-role=add-to-part]")) === 3 && (await statsText()).startsWith("Tổng 3 từ"), `${await rowsOf()} ${await statsText()}`);
+    if (mobile) ok("390px: with the other part shown there is no horizontal overflow", await noOverflow());
+    await shot(`${tag}-p1b-pte-vocab-other.png`);
+    await realClick("[data-role=add-to-part]");
+    await sleep(700);
+    const bridgeOrOther = (await dbLive("vocab")).filter((w) => (w.exams ?? []).length === 2).map((w) => w.word).sort();
+    ok("'Thêm vào phần này': the word now belongs to both parts (exams joined, not replaced), the toast says so, and the PTE count is 4", bridgeOrOther.length === 2 && (await toastText()).includes("Đã thêm vào phần PTE") && (await statsText()).startsWith("Tổng 4 từ"), `${bridgeOrOther} ${await toastText()} ${await statsText()}`);
+    await go(BASE + "#/errors", W, H);
+    await sleep(600);
+    await go(BASE + "#/vocab", W, H);
+    await waitFor(`document.querySelector('[data-role=show-other]')`, 6000);
+    ok("the switch is not remembered: back on the page it is off again", (await ev(`document.querySelector('[data-role=show-other]').checked`)) === false);
+
+    // ---- A change of part reloads the open screen ----
+    await ev(`import('./js/services/exam.js').then((m) => m.setExam('ielts'))`);
+    ok("changing the part while the page is open reloads it at once: IELTS words, the Cam filter back", await waitFor(`document.querySelector('.vocab-list')?.textContent.includes('harbour')`, 5000) && (await ev(`document.querySelector('.vocab-selects select:nth-child(1)').hidden`)) === false && (await ev(`document.querySelector('[data-filter=task]').hidden`)) === true);
+    const ieltsWords = await listText();
+    ok("IELTS Vocabulary Bank: mitigate, the IELTS words (and the one just added to PTE, which is in both); no PTE-only word", ieltsWords.includes("mitigate") && ieltsWords.includes("harbour") && ieltsWords.includes("bridge") && ieltsWords.includes("a brand new ielts word") && !ieltsWords.includes("retell") && !ieltsWords.includes("persuade") && (await rowsOf()) === 4, ieltsWords.replace(/\s+/g, " ").slice(0, 200));
+    ok("IELTS: 'Tổng 4 từ' and the Claude button counts IELTS words only", (await statsText()).startsWith("Tổng 4 từ") && (await text("[data-role=enrich-open]")) === "Hoàn thiện với Claude (2)", `${await statsText()} ${await text("[data-role=enrich-open]")}`);
+    ok("the title chip follows the part", (await ev(`getComputedStyle(document.querySelector('.page-title'), '::after').content`)) === '"IELTS"');
+
+    // ---- Grammar Notebook ----
+    await goPart("pte", "#/errors");
+    await waitFor(`document.querySelector('.error-card')`, 8000);
+    ok("PTE Grammar Notebook: the PTE error and the shared one only; the counts are the PTE ones", (await count(".error-card")) === 2 && (await text(".errors-main")).includes("She go to school.") && !(await text(".errors-main")).includes("I has a book.") && (await text(".list-count")) === "Đang hiện 2 / 2 lỗi" && (await text(".summary-card .summary-value")) === "2 lỗi", await text(".list-count"));
+    ok("PTE: the 'Dạng câu' filter is there; the Claude button counts PTE errors only (the shared one waits)", (await count("[data-filter=task]")) === 1 && (await text("[data-role=enrich-open]")) === "Hoàn thiện với Claude (1)", await text("[data-role=enrich-open]"));
+    await setSelect("[data-filter=task]", "WE");
+    ok("filter 'Write Essay' -> the error met in a Write Essay task", (await count(".error-card")) === 1 && (await text(".errors-main")).includes("She go to school."));
+    await setSelect("[data-filter=task]", "");
+    ok("exercises: the proposal uses PTE mistakes only (1 ready), and only the PTE exercise is listed", (await text("[data-role=exercise-start]")) === "Tạo bài tập (1 lỗi ưu tiên)" && (await count("[data-role=exercise-recent] li")) === 1, `${await text("[data-role=exercise-start]")} ${await count("[data-role=exercise-recent] li")}`);
+    await realClick(".exam-toggle");
+    await sleep(300);
+    ok("errors, other part shown: the IELTS error appears tagged, the numbers stay 2, the exercise proposal stays 1", (await count(".error-card")) === 3 && (await text(".error-card[data-id=e-ielts] [data-role=exam-tag]")) === "IELTS" && (await text(".list-count")) === "Đang hiện 3 / 2 lỗi" && (await text(".summary-card .summary-value")) === "2 lỗi" && (await text("[data-role=exercise-start]")) === "Tạo bài tập (1 lỗi ưu tiên)", await text(".list-count"));
+    await realClick(".error-card[data-id=e-ielts] [data-role=add-to-part]");
+    await sleep(700);
+    const eIelts = (await dbLive("errors")).find((e) => e.id === "e-ielts");
+    ok("errors: 'Thêm vào phần này' joins the labels; now 3 PTE errors", JSON.stringify(eIelts.exams) === '["ielts","pte"]' && (await text(".summary-card .summary-value")) === "3 lỗi", JSON.stringify(eIelts.exams));
+    if (mobile) ok("390px: the PTE Grammar Notebook has no horizontal overflow", await noOverflow());
+    await shot(`${tag}-p1b-pte-errors.png`);
+    await goPart("ielts", "#/errors");
+    await waitFor(`document.querySelector('.error-card')`, 8000);
+    ok("IELTS Grammar Notebook: the IELTS error and the shared one; no PTE-only error", (await count(".error-card")) === 2 && !(await text(".errors-main")).includes("She go to school.") && (await text(".errors-main")).includes("I has a book."), String(await count(".error-card")));
+    ok("IELTS exercises: its own exercise only", (await count("[data-role=exercise-recent] li")) === 1 && (await count("[data-filter=task]")) === 0);
+
+    // ---- Câu hay ----
+    await goPart("pte", "#/vocab/sentences");
+    await waitFor(`document.querySelector('.sent-card')`, 8000);
+    ok("PTE Câu hay: the PTE sentence and the shared one; 'Tổng 2 câu'; PTE usage values and the 'Dạng câu' filter", (await count(".sent-card")) === 2 && (await text(".sent-list")).includes("technology brings benefits") && !(await text(".sent-list")).includes("figures rose") && (await statsText()).startsWith("Tổng 2 câu") && (await ev(`document.querySelector('[data-filter=task]').hidden`)) === false && (await ev(`[...document.querySelectorAll('[data-filter=usage] option')].map((o) => o.value).join()`)) === ",pte-di,pte-rl,pte-we,pte-sum,general", `${await count(".sent-card")} ${await statsText()}`);
+    await setSelect("[data-filter=task]", "WE");
+    ok("filter 'Write Essay' -> the one sentence met in a Write Essay task", (await count(".sent-card")) === 1);
+    await setSelect("[data-filter=task]", "");
+    await realClick(".exam-toggle");
+    await sleep(300);
+    ok("Câu hay, other part shown: the IELTS sentence appears tagged; 'Tổng' stays 2", (await count(".sent-card")) === 3 && (await text(".sent-card [data-role=exam-tag]")) === "IELTS" && (await statsText()).startsWith("Tổng 2 câu"), await statsText());
+    if (mobile) ok("390px: PTE Câu hay has no horizontal overflow", await noOverflow());
+    await shot(`${tag}-p1b-pte-sentences.png`);
+    await goPart("ielts", "#/vocab/sentences");
+    await waitFor(`document.querySelector('.sent-card')`, 8000);
+    ok("IELTS Câu hay: the IELTS sentence and the shared one; Task 1 / Task 2 / Speaking filter values; no 'Dạng câu' filter", (await count(".sent-card")) === 2 && (await text(".sent-list")).includes("figures rose") && !(await text(".sent-list")).includes("technology brings") && (await ev(`document.querySelector('[data-filter=task]').hidden`)) === true && (await ev(`[...document.querySelectorAll('[data-filter=usage] option')].map((o) => o.value).join()`)) === ",task1,task2,speaking,general");
+
+    // ---- Dashboard ----
+    await goPart("pte", "#/");
+    await waitFor(`document.querySelector('[data-role=due-chip]')`, 8000);
+    const pteDash = await text(".dashboard-body");
+    ok("PTE Dashboard: only the PTE due label (2 words: persuade and the bridge card added to PTE; 2 errors; 1 sentence), the start button, the PTE words and errors cards, the 'sắp có' line", (await text("[data-role=due-chip]")) === "Đến hạn ôn: 2 từ · 2 lỗi · 1 câu hay" && (await text(".hero .btn-hero")).includes("Bắt đầu buổi luyện (khởi động 15 phút)") && (await count(".stat-card")) === 2 && (await text("[data-role=pte-soon]")).includes("PTE Practice, điểm thi thử và lịch PTE sắp có (bước P2)"), await text("[data-role=due-chip]"));
+    ok("PTE Dashboard: no Cambridge hero, schedule, progress or band; the old P1a note is gone", !/cam|lịch học|band|tiến độ|mục tiêu/i.test(pteDash) && (await count("[data-role=exam-note], [data-role=sched-invite], .sched")) === 0, pteDash.replace(/\s+/g, " ").slice(0, 300));
+    ok("PTE Dashboard numbers: 4 PTE words and 3 open PTE errors (mitigate, retell, persuade, bridge; the chart error, e-pte, e-ielts)", (await text(".stat-grid")).includes("4 từ") && (await text(".stat-grid")).includes("3 lỗi"), (await text(".stat-grid")).replace(/\s+/g, " "));
+    ok("PTE Dashboard: the 'Hoàn thiện với Claude' card counts the PTE items that wait (3 words + 1 error + 1 sentence = 5)", (await text("[data-role=enrich-card]")).includes("5 mục đang chờ"), await text("[data-role=enrich-card]"));
+    if (mobile) ok("390px: the PTE Dashboard has no horizontal overflow", await noOverflow());
+    await shot(`${tag}-p1b-pte-dashboard.png`);
+    await goPart("ielts", "#/");
+    await waitFor(`document.querySelector('[data-role=due-chip]')`, 8000);
+    const ieltsDash = await text(".dashboard-body");
+    ok("IELTS Dashboard: the Cambridge hero, the schedule, the 4 cards (progress, band, words, errors) as before", /tiến độ cam 10–19/i.test(ieltsDash) && /band trung bình/i.test(ieltsDash) && (await count(".stat-card")) === 4 && (await count("[data-role=sched-invite], .sched")) >= 1, ieltsDash.replace(/\s+/g, " ").slice(0, 200));
+    ok("IELTS Dashboard: the IELTS due label (2 words: harbour, bridge; 1 error; 1 sentence) and no PTE note", (await text("[data-role=due-chip]")) === "Đến hạn ôn: 2 từ · 1 lỗi · 1 câu hay" && (await count("[data-role=pte-soon]")) === 0, await text("[data-role=due-chip]"));
+    if (mobile) ok("390px: the IELTS Dashboard has no horizontal overflow", await noOverflow());
+    await shot(`${tag}-p1b-ielts-dashboard.png`);
+
+    // ---- Warm-up asks the open part only; the session remembers the part ----
+    const due = (part) => ev(`(async () => {
+      localStorage.setItem('elh.exam', ${JSON.stringify(part)});
+      const { loadWarmupData } = await import('./js/services/warmup-ops.js');
+      const { pickDueCards } = await import('./js/services/leitner.js');
+      const { pickErrorQueue } = await import('./js/services/warmup.js');
+      const { pickSentences } = await import('./js/services/sentences.js');
+      const d = await loadWarmupData();
+      const t = (() => { const x = new Date(); return x.getFullYear() + '-' + String(x.getMonth()+1).padStart(2,'0') + '-' + String(x.getDate()).padStart(2,'0'); })();
+      return { words: pickDueCards(d.vocab, d.occurrences, t).map((w) => w.word).sort(), errors: pickErrorQueue(d.errors).map((e) => e.id).sort(), sentences: pickSentences(d.notes, t).map((n) => n.text.slice(0, 12)) };
+    })()`);
+    const dp = await due("pte");
+    const di = await due("ielts");
+    ok("the warm-up data of PTE: persuade and bridge (added to PTE), the 2 errors of PTE, the PTE sentence; no harbour", dp.words.join() === "bridge,persuade" && dp.errors.join() === "e-ielts,e-pte" && dp.sentences.join() === "It is widely", JSON.stringify(dp));
+    ok("the warm-up data of IELTS: harbour and bridge, the IELTS error, the IELTS sentence; none of the PTE ones", di.words.join() === "bridge,harbour" && di.errors.join() === "e-ielts" && di.sentences.join() === "The figures ", JSON.stringify(di));
+    await goPart("pte", "#/warmup");
+    await waitFor(`document.querySelector('.wu-card')`, 8000);
+    ok("PTE warm-up on screen: step 1 has the 2 PTE due words, no IELTS-only word, and the stepper lists the sentence step", (await text(".wu-progress")) === "0/2" && !(await text(".wu-card")).includes("harbour") && (await count(".wu-step")) === 3, `${await text(".wu-progress")} ${(await text(".wu-card")).slice(0, 80)}`);
+    if (mobile) ok("390px: the PTE warm-up has no horizontal overflow", await noOverflow());
+    await space();
+    await digit(3);
+    await sleep(700);
+    const di2 = await due("ielts"); // a card shared by both parts that was answered is not due in IELTS any more (one Leitner box)
+    const sess = (await dbLive("sessions"));
+    ok("the session is saved with exam 'pte'", sess.length === 1 && sess[0].exam === "pte", JSON.stringify(sess.map((s) => s.exam)));
+    await goPart("ielts", "#/");
+    await waitFor(`document.querySelector('[data-role=due-chip]')`, 8000);
+    ok("back in IELTS the PTE session does not count as an IELTS warm-up (the hero still offers 'Bắt đầu buổi luyện')", (await text(".hero")).includes("Bắt đầu buổi luyện") && (await count(".activity-item[data-kind=warmup]")) === 0, (await text(".hero")).replace(/\s+/g, " ").slice(0, 120));
+    await goPart("ielts", "#/warmup");
+    await waitFor(`document.querySelector('.wu-card')`, 8000);
+    ok("IELTS warm-up on screen: step 1 has the IELTS due words (harbour, and bridge unless it was just answered in PTE); no PTE-only word", (await text(".wu-progress")) === `0/${di2.words.length}` && !(await text(".wu-card")).includes("persuade") && di2.words.includes("harbour"), `${await text(".wu-progress")} ${JSON.stringify(di2.words)}`);
+    await goPart("pte", "#/");
+    await waitFor(`document.querySelector('[data-role=due-chip]')`, 8000);
+    ok("PTE Dashboard after the PTE warm-up: the button says 'Khởi động thêm'", (await text(".hero .btn-hero")).includes("Khởi động thêm"), await text(".hero .btn-hero"));
+    await goPart("ielts", "#/vocab");
     console.log(fails === 0 ? "\nALL PASS" : `\n${fails} FAILED`);
   } else if (scenario === "layout") {
     for (const [w, h, n] of [[1280, 800, "d"], [900, 800, "t"], [390, 800, "m"]]) {

@@ -3,12 +3,20 @@ import { list, get, put } from "./repo.js";
 import { applyOutcome, isoDate, isDue } from "./leitner.js";
 import { applyErrorResult, pickErrorQueue } from "./warmup.js";
 import { pickSentences } from "./sentences.js";
+import { getExam, filterByExam, idsInExam, occurrencesOf } from "./exam.js";
 export { reviewSentence } from "./sentence-ops.js";
 export { setStatus as markErrorsFixed } from "./error-ops.js";
 
-export async function loadWarmupData() {
+// Only the words, errors and sentences of the part that is open (step P1b); a card shared by both parts is in both.
+export function scopeWarmupData({ vocab, occurrences, errors, notes }, exam) {
+  const v = filterByExam(vocab, exam);
+  const e = filterByExam(errors, exam);
+  return { vocab: v, errors: e, notes: filterByExam(notes, exam), occurrences: occurrencesOf(occurrences, new Set([...idsInExam(v, exam), ...idsInExam(e, exam)])) };
+}
+
+export async function loadWarmupData(exam = getExam()) {
   const [vocab, occurrences, errors, notes] = await Promise.all([list("vocab"), list("occurrences"), list("errors"), list("notes")]);
-  return { vocab, occurrences, errors, notes };
+  return scopeWarmupData({ vocab, occurrences, errors, notes }, exam);
 }
 
 // "Đến hạn: N từ · M lỗi · K câu" (M = errors the warm-up would use, at most 5; K = sentences, at most 2).
@@ -36,8 +44,9 @@ export async function reviewError(id, correct) {
   return { ...fields, original: current.original, corrected: current.corrected };
 }
 
-// One `sessions` record per warm-up: created at the first graded answer, updated after every later one.
-export async function saveSession(sessionId, date, warmup) {
+// One `sessions` record per warm-up: created at the first graded answer, updated after every later one. `exam` is the
+// part it was done in (a session without it is an IELTS one).
+export async function saveSession(sessionId, date, warmup, exam = getExam()) {
   const existing = sessionId ? await get("sessions", sessionId, { includeDeleted: true }) : null;
-  return put("sessions", { ...(existing ?? {}), ...(sessionId ? { id: sessionId } : {}), date: existing?.date ?? date, warmup, attemptIds: existing?.attemptIds ?? [] });
+  return put("sessions", { ...(existing ?? {}), ...(sessionId ? { id: sessionId } : {}), date: existing?.date ?? date, warmup, attemptIds: existing?.attemptIds ?? [], exam: existing?.exam ?? exam });
 }

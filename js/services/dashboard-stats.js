@@ -6,6 +6,7 @@ import { isDue, isoDate } from "./leitner.js";
 import { summarizeErrors } from "./errors.js";
 import { pickErrorQueue } from "./warmup.js";
 import { pickSentences } from "./sentences.js";
+import { filterByExam, filterSessionsByExam, idsInExam, occurrencesOf } from "./exam.js";
 import { formatBand } from "./bands.js";
 
 export const TARGET_BAND = 7.0;
@@ -96,7 +97,23 @@ export function recentActivity({ attempts = [], sessions = [], occurrences = [] 
 }
 
 // ---- The numbers ----
-export function computeDashboard({ attempts = [], tests = [], vocab = [], errors = [], occurrences = [], sessions = [], notes = [], bookOrder, today = isoDate() } = {}) {
+
+// The data of one part (step P1b): the words, errors and sentences labelled with it, the occurrences of those items and
+// the warm-up sessions done in it. Attempts and tests are IELTS records already and are left as they are.
+export function scopeDashboardInput(input, exam) {
+  if (!exam) return input;
+  const vocab = filterByExam(input.vocab ?? [], exam);
+  const errors = filterByExam(input.errors ?? [], exam);
+  const ids = new Set([...idsInExam(vocab, exam), ...idsInExam(errors, exam)]);
+  return {
+    ...input, vocab, errors, notes: filterByExam(input.notes ?? [], exam),
+    occurrences: occurrencesOf(input.occurrences ?? [], ids), sessions: filterSessionsByExam(input.sessions ?? [], exam),
+  };
+}
+
+// exam: "ielts" | "pte" counts that part only; without it everything is counted as before the PTE part existed.
+export function computeDashboard(raw = {}) {
+  const { attempts = [], tests = [], vocab = [], errors = [], occurrences = [], sessions = [], notes = [], bookOrder, today = isoDate() } = scopeDashboardInput(raw, raw.exam);
   const liveAttempts = live(attempts);
   const liveVocab = live(vocab);
   const liveErrors = live(errors);

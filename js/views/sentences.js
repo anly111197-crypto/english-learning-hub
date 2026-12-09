@@ -8,14 +8,28 @@ import { openEnrich } from "../components/enrich-modal.js";
 import { openQuickCapture } from "../components/quick-capture.js";
 import { vocabTabs } from "../components/vocab-tabs.js";
 import { sourceLabel, hasSource, SENTENCE_FUNCTIONS, sentenceUsageLabel, sentenceFunctionLabel, sentenceUsageList } from "../services/taxonomy.js";
-import { getExam } from "../services/exam.js";
+import { getExam, scopeView, taskIndex, filterByTask } from "../services/exam.js";
+import { showOtherToggle, taskSelect, otherPartTag } from "../components/exam-scope-ui.js";
 import { filterSentences, sentenceStats, NO_TOPIC } from "../services/sentences.js";
 import { loadSentenceData, updateSentence, setFavorite, deleteSentence, addPhraseToVocab } from "../services/sentence-ops.js";
 
 const state = {
   active: false, container: null, data: null, token: 0, refs: {}, sheet: null, panelId: null,
-  filters: { q: "", usage: "", func: "", topic: "", fav: false, pending: false },
+  raw: null, // everything that was read; data.sentences is what the list shows (the open part, plus the other one when switched on)
+  mine: [], // the sentences of the open part: every number counts these only
+  showOther: false,
+  taskIdx: new Map(),
+  filters: { q: "", usage: "", func: "", topic: "", task: "", fav: false, pending: false },
 };
+
+// ---- Which sentences are shown (step P1b) ----
+function setData(raw) {
+  state.raw = raw;
+  const { mine, shown } = scopeView(raw.sentences, getExam(), state.showOther);
+  state.mine = mine;
+  state.data = { ...raw, sentences: shown };
+  state.taskIdx = taskIndex(shown, []);
+}
 
 const opt = (value, label, selected) => h("option", { value, selected: selected ? true : null }, label);
 
@@ -51,13 +65,14 @@ function card(n) {
         n.func ? h("span", { class: "chip nowrap" }, sentenceFunctionLabel(n.func)) : null,
         n.topic ? h("span", { class: "chip nowrap" }, n.topic) : null,
         sourceChip(n),
-        n.enriched ? null : h("span", { class: "tag nowrap" }, "Chờ hoàn thiện"))));
+        n.enriched ? null : h("span", { class: "tag nowrap" }, "Chờ hoàn thiện"),
+        otherPartTag(n, "notes"))));
 }
 
 function renderList() {
   const all = state.data.sentences;
-  const shown = filterSentences(all, state.filters);
-  const stats = sentenceStats(all);
+  const shown = filterSentences(filterByTask(all, state.taskIdx, state.filters.task), state.filters);
+  const stats = sentenceStats(state.mine); // the numbers count the sentences of the open part only
   state.refs.stats.replaceChildren(...[
     h("span", { class: "nowrap" }, `Tổng ${stats.total} câu`), " · ",
     h("span", { class: "nowrap" }, `★ ${stats.favorites}`), " · ",
@@ -79,6 +94,9 @@ function renderFilterOptions() {
   const f = state.filters;
   const topics = state.data.topics;
   if (f.topic && f.topic !== NO_TOPIC && !topics.some((t) => t.toLowerCase() === f.topic.toLowerCase())) f.topic = "";
+  // The "Dạng câu" filter exists in the PTE part only.
+  state.refs.task.hidden = getExam() !== "pte";
+  if (getExam() !== "pte") f.task = "";
   const usages = sentenceUsageList(getExam());
   if (f.usage && !usages.some((u) => u.value === f.usage)) f.usage = "";
   state.refs.usage.replaceChildren(opt("", "Mọi nơi dùng", !f.usage), ...usages.map((u) => opt(u.value, u.label, f.usage === u.value)));
@@ -106,8 +124,10 @@ function buildFilters() {
   };
   return h("div", { class: "vocab-filters" },
     h("div", { class: "vocab-search" }, search),
-    h("div", { class: "vocab-selects" }, select("usage", "Lọc theo nơi dùng"), select("func", "Lọc theo chức năng"), select("topic", "Lọc theo chủ đề")),
-    h("div", { class: "chip-group", role: "group", "aria-label": "Lọc nhanh" }, chip("★ Yêu thích", "fav", "filter-fav"), chip("Chờ hoàn thiện", "pending", "filter-pending")));
+    h("div", { class: "vocab-selects" }, select("usage", "Lọc theo nơi dùng"), select("func", "Lọc theo chức năng"), select("topic", "Lọc theo chủ đề"),
+      state.refs.task = taskSelect(f.task, (v) => { f.task = v; renderList(); })),
+    h("div", { class: "chip-group", role: "group", "aria-label": "Lọc nhanh" }, chip("★ Yêu thích", "fav", "filter-fav"), chip("Chờ hoàn thiện", "pending", "filter-pending"),
+      showOtherToggle(state.showOther, (on) => { state.showOther = on; setData(state.raw); renderFilterOptions(); renderList(); })));
 }
 
 // ---- Panel ----
@@ -228,7 +248,7 @@ function closePanel() {
 async function reload() {
   const data = await loadSentenceData();
   if (!state.active) return;
-  state.data = data;
+  setData(data);
   renderFilterOptions();
   renderList();
   if (state.panelId) {
@@ -240,13 +260,28 @@ async function reload() {
 }
 
 document.addEventListener("elh:data-changed", () => { if (state.active) reload().catch(() => {}); });
+// The part changed: start again with the new part's sentences.
+document.addEventListener("elh:exam-changed", () => {
+  if (!state.active || !state.raw) return;
+  state.showOther = false;
+  Object.assign(state.filters, { usage: "", task: "" });
+  closePanel();
+  setData(state.raw);
+  const sw = state.container?.querySelector("[data-role=show-other]");
+  if (sw) sw.checked = false;
+  renderFilterOptions();
+  renderList();
+});
 
 export const sentencesView = {
   mount(container, _params, query = {}) {
     state.active = true;
     state.container = container;
     state.data = null;
-    state.filters = { q: "", usage: "", func: "", topic: "", fav: query.fav === "1", pending: query.pending === "1" };
+    state.raw = null;
+    state.mine = [];
+    state.showOther = false;
+    state.filters = { q: "", usage: "", func: "", topic: "", task: "", fav: query.fav === "1", pending: query.pending === "1" };
     const token = ++state.token;
 
     state.refs.stats = h("p", { class: "vocab-stats" }, "Đang tải…");
@@ -265,7 +300,12 @@ export const sentencesView = {
 
     loadSentenceData().then((data) => {
       if (token !== state.token) return;
-      state.data = data;
+      setData(data);
+      // A link to a sentence of the other part (the "đã có" message) shows it by switching the other part on.
+      if (query.id && !state.data.sentences.some((s) => s.id === query.id) && data.sentences.some((s) => s.id === query.id)) {
+        state.showOther = true;
+        setData(data);
+      }
       renderFilterOptions();
       renderList();
       if (query.id) openPanel(query.id);

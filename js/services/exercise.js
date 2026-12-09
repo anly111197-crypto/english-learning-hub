@@ -4,6 +4,7 @@ import { ITEMS_PER_ERROR, MAX_EXERCISE_ERRORS } from "../ai/schema.js";
 import { pickWarmupErrors } from "./errors.js";
 import { diffWords } from "./diff.js";
 import { errorTypeLabel } from "./taxonomy.js";
+import { idsInExam } from "./exam.js";
 
 const isLive = (r) => r && !r.deleted;
 const CELLS = 1500000;
@@ -150,6 +151,13 @@ export function practiceStats(errorId, exercises) {
 }
 
 export const practiceLabel = (stats) => (stats ? `Đã luyện ${stats.count} lần · lần cuối ${stats.correct}/${stats.total}` : "");
+
+// Exercises that practise at least one mistake of `exam` (step P1b). `errors`: every mistake, so a mistake shared by both
+// parts keeps its exercises in both.
+export function exercisesOfExam(exercises, errors, exam) {
+  const ids = idsInExam(errors ?? [], exam);
+  return (exercises ?? []).filter((ex) => (ex.errorIds ?? []).some((id) => ids.has(id)));
+}
 
 export const unfinishedExercises = (exercises) => exercises
   .filter((ex) => isLive(ex) && !ex.doneAt)

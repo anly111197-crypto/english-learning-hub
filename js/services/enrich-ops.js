@@ -6,32 +6,37 @@ import { mergeErrors } from "./error-ops.js";
 import { repointNoteLinks } from "./notebook-ops.js";
 import { remapExerciseErrorId } from "./exercise-remap.js";
 import { saveSentenceRow } from "./sentence-ops.js";
+import { getExam, filterByExam } from "./exam.js";
 import { liveSentences, sentencePromptItems, buildSentenceRows } from "./sentences.js";
 import {
   pickBatch, pendingCount, vocabPromptItems, errorPromptItems, knownSignatures,
   buildVocabRows, buildErrorRows, findVocabConflict, findErrorConflict, vocabFieldsToSave, errorFieldsToSave,
 } from "./enrich.js";
 
-export async function countPendingByKind() {
+// What waits for Claude in the part that is open (step P1b).
+export async function countPendingByKind(exam = getExam()) {
   const [vocab, errors, notes] = await Promise.all([list("vocab"), list("errors"), list("notes")]);
-  return { vocab: pendingCount(vocab), errors: pendingCount(errors), sentences: pendingCount(liveSentences(notes)) };
+  return { vocab: pendingCount(filterByExam(vocab, exam)), errors: pendingCount(filterByExam(errors, exam)), sentences: pendingCount(filterByExam(liveSentences(notes), exam)) };
 }
 
 // Everything the dialog needs: the batch (<= 20), what goes into the prompt, and all live cards for the duplicate hints.
-export async function loadEnrichBatch(kind, selectedIds = null) {
+// Without a selection the batch is the oldest waiting items of the open part; `all` (every live card) stays complete for the
+// duplicate hints, so a card that also exists in the other part is still found and merged (exams are joined).
+export async function loadEnrichBatch(kind, selectedIds = null, exam = getExam()) {
+  const pool = (all) => (selectedIds && selectedIds.length ? all : filterByExam(all, exam));
   if (kind === "vocab") {
     const all = await list("vocab");
-    const batch = pickBatch(all, { selectedIds });
-    return { kind, batch, all, pending: pendingCount(all), input: { items: vocabPromptItems(batch) } };
+    const batch = pickBatch(pool(all), { selectedIds });
+    return { kind, batch, all, pending: pendingCount(filterByExam(all, exam)), input: { items: vocabPromptItems(batch) } };
   }
   if (kind === "sentence") {
     const all = liveSentences(await list("notes"));
-    const batch = pickBatch(all, { selectedIds });
-    return { kind, batch, all, pending: pendingCount(all), input: { items: sentencePromptItems(batch) } };
+    const batch = pickBatch(pool(all), { selectedIds });
+    return { kind, batch, all, pending: pendingCount(filterByExam(all, exam)), input: { items: sentencePromptItems(batch) } };
   }
   const all = await list("errors");
-  const batch = pickBatch(all, { selectedIds });
-  return { kind, batch, all, pending: pendingCount(all), input: { items: errorPromptItems(batch), signatures: knownSignatures(all) } };
+  const batch = pickBatch(pool(all), { selectedIds });
+  return { kind, batch, all, pending: pendingCount(filterByExam(all, exam)), input: { items: errorPromptItems(batch), signatures: knownSignatures(all) } };
 }
 
 export const rowsFor = (kind, batch, items) => (kind === "vocab" ? buildVocabRows(batch, items) : kind === "sentence" ? buildSentenceRows(batch, items) : buildErrorRows(batch, items));

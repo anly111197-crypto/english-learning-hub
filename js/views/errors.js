@@ -7,7 +7,9 @@ import { showToast } from "../components/toast.js";
 import { notesBlock } from "../components/notes-block.js";
 import { openEnrich } from "../components/enrich-modal.js";
 import { openExerciseStart } from "../components/exercise-start.js";
-import { practiceStats, practiceLabel, pickExerciseErrors, unfinishedExercises, recentExercises } from "../services/exercise.js";
+import { practiceStats, practiceLabel, pickExerciseErrors, unfinishedExercises, recentExercises, exercisesOfExam } from "../services/exercise.js";
+import { showOtherToggle, taskSelect, otherPartTag } from "../components/exam-scope-ui.js";
+import { getExam, scopeView, taskIndex, filterByTask, idsInExam, occurrencesOf } from "../services/exam.js";
 import { loadErrorData, updateError, setStatus, mergeErrors, deleteErrors } from "../services/error-ops.js";
 import { STATUS_LABELS, STATUSES, summarizeErrors, filterErrors, sortErrors, normalizeType } from "../services/errors.js";
 import { ERROR_TYPES, errorTypeLabel, sourceLabel, SKILL_LABELS, partLabel } from "../services/taxonomy.js";
@@ -20,9 +22,13 @@ import { buildErrorEdit } from "./error-detail.js";
 const state = {
   active: false,
   container: null,
-  data: null, // { errors, occurrences, notes, notebooks }
+  data: null, // { errors, occurrences, notes, notebooks }: errors is what the list shows (the open part, plus the other one when switched on)
+  raw: null, // everything that was read
+  mine: [], // the errors of the open part: every number counts these only
+  showOther: false,
+  taskIdx: new Map(),
   occBy: new Map(), // error id -> occurrence records, newest first
-  filters: { type: null, status: "all", q: "", sort: "occurrences" },
+  filters: { type: null, status: "all", q: "", sort: "occurrences", task: "" },
   selected: new Set(),
   expanded: new Set(),
   sheet: null,
@@ -32,6 +38,16 @@ const state = {
 };
 
 const live = () => state.data.errors.filter((e) => !e.deleted);
+const mineLive = () => state.mine.filter((e) => !e.deleted);
+
+// ---- Which errors are shown (step P1b) ----
+function setData(raw) {
+  state.raw = raw;
+  const { mine, shown } = scopeView(raw.errors, getExam(), state.showOther);
+  state.mine = mine;
+  state.data = { ...raw, errors: shown };
+  state.taskIdx = taskIndex(shown, raw.occurrences);
+}
 
 function derive() {
   state.practice = new Map();
@@ -53,9 +69,9 @@ function derive() {
 
 // ---- Top cards ----
 function renderCards() {
-  const s = summarizeErrors(live(), state.data.occurrences, isoDate());
+  const s = summarizeErrors(mineLive(), occurrencesOf(state.data.occurrences, idsInExam(mineLive(), getExam())), isoDate());
   state.summary = s;
-  const pending = live().filter((e) => !e.enriched).length;
+  const pending = mineLive().filter((e) => !e.enriched).length;
   state.refs.enrich.textContent = `Hoàn thiện với Claude (${pending})`;
   state.refs.enrich.disabled = pending === 0;
   const card = (label, value, sub) => h("section", { class: "summary-card" },
@@ -100,7 +116,8 @@ function renderFilters() {
     h("div", { class: "chip-group", role: "group", "aria-label": "Lọc theo nhóm lỗi" }, types),
     h("div", { class: "filter-row" },
       h("div", { class: "chip-group", role: "group", "aria-label": "Lọc theo trạng thái" }, statuses),
-      h("div", { class: "filter-search" }, search, sort)));
+      h("div", { class: "filter-search" }, search, getExam() === "pte" ? taskSelect(f.task, (v) => { f.task = v; renderList(); }) : null, sort),
+      showOtherToggle(state.showOther, (on) => { state.showOther = on; setData(state.raw); derive(); renderCards(); renderFilters(); renderList(); })));
 }
 
 // ---- Error cards ----
@@ -173,7 +190,8 @@ function errorCard(e) {
       h("span", { class: "chip nowrap" }, `×${e.occurrences ?? 1}`),
       h("span", { class: "chip chip-type nowrap" }, errorTypeLabel(e.type)),
       h("span", { class: "status-tag nowrap", dataset: { status: e.status } }, STATUS_LABELS[e.status] ?? e.status),
-      e.enriched ? null : h("span", { class: "tag nowrap" }, "Chờ hoàn thiện")),
+      e.enriched ? null : h("span", { class: "tag nowrap" }, "Chờ hoàn thiện"),
+      otherPartTag(e, "errors")),
     h("p", { class: "error-meta" },
       latest ? `${sourceLabel(latest.source)} · ` : "",
       h("span", { class: "nowrap" }, formatDateVi(latest?.date ?? e.lastSeen))),
@@ -192,9 +210,9 @@ function errorCard(e) {
 function renderList() {
   const f = state.filters;
   const all = live();
-  const shown = sortErrors(filterErrors(all, { type: f.type, status: f.status, q: f.q }), f.sort);
+  const shown = sortErrors(filterErrors(filterByTask(all, state.taskIdx, f.task), { type: f.type, status: f.status, q: f.q }), f.sort);
   state.shown = shown;
-  state.refs.count.textContent = `Đang hiện ${shown.length} / ${all.length} lỗi`;
+  state.refs.count.textContent = `Đang hiện ${shown.length} / ${mineLive().length} lỗi`;
   if (all.length === 0) {
     state.refs.list.replaceChildren(h("p", { class: "empty-state" }, "Chưa có lỗi nào. Nhấn N hoặc nút Ghi nhanh, chọn tab Lỗi sai để thêm lỗi đầu tiên."));
   } else if (shown.length === 0) {
@@ -206,15 +224,16 @@ function renderList() {
 }
 
 // ---- Bulk bar and exercise column ----
-const selectedErrors = () => live().filter((e) => state.selected.has(e.id));
-const startExercise = () => openExerciseStart({ selected: selectedErrors(), allErrors: live() });
+// Exercises are made from the mistakes of the open part only.
+const selectedErrors = () => mineLive().filter((e) => state.selected.has(e.id));
+const startExercise = () => openExerciseStart({ selected: selectedErrors(), allErrors: mineLive() });
 
 // The right-hand column: make an exercise from the ticked mistakes (or the 5 of rule 6.4), continue one, see the last ones.
 function renderExerciseCol() {
   const col = state.refs.exercises;
-  const n = state.selected.size;
-  const exs = state.data?.exercises ?? [];
-  const proposed = n === 0 && state.data ? pickExerciseErrors(live()) : [];
+  const n = state.data ? selectedErrors().length : 0;
+  const exs = state.data ? exercisesOfExam(state.data.exercises ?? [], state.raw.errors, getExam()) : [];
+  const proposed = n === 0 && state.data ? pickExerciseErrors(mineLive()) : [];
   const label = n > 0 ? `Tạo bài tập từ ${n} lỗi` : proposed.length ? `Tạo bài tập (${proposed.length} lỗi ưu tiên)` : "Tạo bài tập";
   const date = (iso) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`; };
   const open = unfinishedExercises(exs);
@@ -345,8 +364,9 @@ function openMerge(dropId) {
 
 // ---- Lifecycle ----
 async function reload() {
-  state.data = await loadErrorData();
+  const raw = await loadErrorData();
   if (!state.active) return;
+  setData(raw);
   derive();
   renderCards();
   renderFilters();
@@ -358,17 +378,33 @@ async function reload() {
 }
 
 document.addEventListener("elh:data-changed", () => { if (state.active) reload().catch(() => {}); });
+// The part changed: start again with the new part's errors.
+document.addEventListener("elh:exam-changed", () => {
+  if (!state.active || !state.raw) return;
+  state.showOther = false;
+  Object.assign(state.filters, { task: "" });
+  state.selected.clear();
+  closePanel();
+  setData(state.raw);
+  derive();
+  renderCards();
+  renderFilters();
+  renderList();
+});
 
 export const errorsView = {
   mount(container, _params, query = {}) {
     state.active = true;
     state.container = container;
     state.data = null;
+    state.raw = null;
+    state.mine = [];
+    state.showOther = false;
     state.selected.clear();
     // Filters start clean on every visit; the Dashboard can ask for some, e.g. #/errors?type=tenses&status=open
     const type = query.type === "unknown" ? "" : ERROR_TYPES.some((t) => t.slug === query.type) ? query.type : null;
     const status = query.status === "open" || STATUSES.includes(query.status) ? query.status : "all";
-    state.filters = { type, status, q: "", sort: "occurrences" };
+    state.filters = { type, status, q: "", sort: "occurrences", task: "" };
     const token = ++state.token;
 
     state.refs.enrich = h("button", { type: "button", class: "btn btn-outline", dataset: { role: "enrich-open" }, onClick: () => openEnrich("error") }, "Hoàn thiện với Claude");
@@ -391,7 +427,7 @@ export const errorsView = {
 
     loadErrorData().then((data) => {
       if (token !== state.token) return;
-      state.data = data;
+      setData(data);
       derive();
       renderCards();
       renderFilters();

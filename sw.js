@@ -1,6 +1,6 @@
 // Network-first for same-origin files: online -> fresh copy (and cache it); offline -> cache.
 // Bump CACHE_VERSION at every step so old caches are dropped.
-const CACHE_VERSION = "elh-v23";
+const CACHE_VERSION = "elh-v24";
 
 // js/vendor/pdfjs/wasm/ and js/vendor/pdfjs/standard_fonts/ (~2.2 MB: JPX / JBIG2 scans, colour profiles, standard fonts) are NOT in
 // APP_SHELL on purpose: the fetch handler below caches them the first time PDF.js asks for them.
@@ -64,6 +64,7 @@ const APP_SHELL = [
   "js/components/sync-ui.js",
   "js/components/enrich-modal.js",
   "js/components/vocab-tabs.js",
+  "js/components/exam-scope-ui.js",
   "js/components/copy-paste.js",
   "js/components/recorder-ui.js",
   "js/components/exercise-start.js",
@@ -107,6 +108,7 @@ const APP_SHELL = [
   "js/services/vocab-ops.js",
   "js/services/sentences.js",
   "js/services/exam.js",
+  "js/services/exam-ops.js",
   "js/services/pte-taxonomy.js",
   "js/services/sentence-ops.js",
   "js/services/csv.js",
